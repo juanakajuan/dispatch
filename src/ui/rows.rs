@@ -5,6 +5,7 @@ use super::text::{age, fit_spans, span, spans_width};
 use crate::app::feed::LastFetch;
 use crate::app::list::{Group, IssueGroup, PrGroup, RowKey, SessionGroup, Tab};
 use crate::app::mouse::{HitMap, HitTarget};
+use crate::app::scrollbar::ScrollView;
 use crate::app::{self, State};
 use crate::domain::{Checks, Issue, IssueNumber, PageUrl, PrState, PullRequest, SessionKey};
 use crate::glyphs::Icons;
@@ -356,7 +357,9 @@ pub(super) fn draw_rows(
     let height = usize::from(area.height);
     let at = lines.iter().position(|(row, _)| row.as_ref().is_some_and(|r| Some(r.key) == selected)).unwrap_or(0);
     let top = centered_top(at, height, lines.len());
-    draw_scrollbar(frame, Rect { x: area.right().saturating_add(1), width: 1, ..area }, lines.len(), top);
+    hits.list_lines = lines.iter().map(|(row, _)| row.as_ref().map(|r| r.key)).collect();
+    let column = Rect { x: area.right().saturating_add(1), width: 1, ..area };
+    draw_scrollbar(frame, column, ScrollView::List, (lines.len(), top), hits);
     for (i, (row, line)) in lines.into_iter().skip(top).take(height).enumerate() {
         let rect = Rect::new(area.x, area.y + u16::try_from(i).unwrap_or(0), area.width, 1);
         frame.render_widget(Paragraph::new(line), rect);

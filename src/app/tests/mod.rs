@@ -46,6 +46,7 @@ mod pr_session;
 mod races;
 mod refresh;
 mod remove;
+mod scrollbar;
 mod sessions;
 mod sort;
 mod summary;

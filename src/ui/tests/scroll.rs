@@ -2,7 +2,7 @@ use super::*;
 
 /// 30 plain issues with no sessions: one "Open" group, so the list has a
 /// heading line and then one line per issue.
-fn long_list() -> State {
+pub(super) fn long_list() -> State {
     let mut state = full_state();
     state.sessions = crate::session::Sessions::new();
     state.issues.items = (1..=30).rev().map(|n| issue(n, &format!("Issue {n}"), &[])).collect();
@@ -10,7 +10,7 @@ fn long_list() -> State {
 }
 
 /// The screen row of the `❯` marker on a list row.
-fn selector_row(screen: &str) -> usize {
+pub(super) fn selector_row(screen: &str) -> usize {
     screen.lines().position(|l| l.contains('❯') && l.contains('#')).unwrap_or_else(|| panic!("no ❯ in\n{screen}"))
 }
 
@@ -65,7 +65,7 @@ fn a_click_selects_the_row_drawn_under_it_after_a_scroll() {
 
 /// The scrollbar on the screen, top to bottom: a column of at least three
 /// cells that holds only the track `│` and at least one thumb `█`.
-fn scrollbar(screen: &str) -> Option<String> {
+pub(super) fn scrollbar(screen: &str) -> Option<String> {
     let grid: Vec<Vec<char>> = screen.lines().map(|l| l.chars().collect()).collect();
     let width = grid.iter().map(Vec::len).max().unwrap_or(0);
     let is_bar = |c: char| c == '│' || c == '█';
@@ -78,12 +78,12 @@ fn scrollbar(screen: &str) -> Option<String> {
     })
 }
 
-fn assert_thumb_at_top(screen: &str) {
+pub(super) fn assert_thumb_at_top(screen: &str) {
     let bar = scrollbar(screen).unwrap_or_else(|| panic!("no scrollbar in\n{screen}"));
     assert!(bar.starts_with('█') && bar.ends_with('│'), "the thumb is at the top: {bar:?}\n{screen}");
 }
 
-fn assert_thumb_at_end(screen: &str) {
+pub(super) fn assert_thumb_at_end(screen: &str) {
     let bar = scrollbar(screen).unwrap_or_else(|| panic!("no scrollbar in\n{screen}"));
     assert!(bar.starts_with('│') && bar.ends_with('█'), "the thumb is at the end: {bar:?}\n{screen}");
 }

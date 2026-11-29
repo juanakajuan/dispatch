@@ -45,6 +45,7 @@ pub mod mouse;
 pub mod msg;
 pub mod open;
 pub mod remove;
+pub mod scrollbar;
 pub mod sessions;
 pub mod summary;
 #[cfg(test)]
@@ -138,6 +139,8 @@ pub struct State {
     /// until the mouse moves, and after the terminal loses focus. The view
     /// tints the target under it.
     pub pointer: Option<Position>,
+    /// The scrollbar thumb held by the left button, from its press to its release.
+    pub grab: Option<scrollbar::Grab>,
     /// Set by an `m` or `D` that waits for one more press of the same key on
     /// the same PR or issue. Any other key clears it.
     pub armed: Option<Armed>,
@@ -174,6 +177,7 @@ pub fn init(now: Instant, config: Config, context: Context) -> (State, Vec<Cmd>)
         hits: HitMap::default(),
         last_click: None,
         pointer: None,
+        grab: None,
         armed: None,
         handed_off: BTreeMap::new(),
         transcripts: std::collections::BTreeMap::new(),
