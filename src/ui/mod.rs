@@ -12,6 +12,7 @@ mod markdown;
 mod menus;
 mod palette;
 mod rows;
+mod scrollbar;
 pub(crate) mod text;
 
 use crate::app::mouse::{HitMap, HitTarget};

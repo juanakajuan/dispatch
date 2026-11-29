@@ -1,5 +1,6 @@
 use super::markdown;
 use super::palette;
+use super::scrollbar::draw_scrollbar;
 use super::text::{age, fit_spans, span, spans_width};
 use crate::app::feed::LastFetch;
 use crate::app::list::{Group, IssueGroup, PrGroup, RowKey, SessionGroup, Tab};
@@ -355,6 +356,7 @@ pub(super) fn draw_rows(
     let height = usize::from(area.height);
     let at = lines.iter().position(|(row, _)| row.as_ref().is_some_and(|r| Some(r.key) == selected)).unwrap_or(0);
     let top = centered_top(at, height, lines.len());
+    draw_scrollbar(frame, Rect { x: area.right().saturating_add(1), width: 1, ..area }, lines.len(), top);
     for (i, (row, line)) in lines.into_iter().skip(top).take(height).enumerate() {
         let rect = Rect::new(area.x, area.y + u16::try_from(i).unwrap_or(0), area.width, 1);
         frame.render_widget(Paragraph::new(line), rect);
