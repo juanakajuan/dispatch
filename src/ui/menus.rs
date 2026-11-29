@@ -4,6 +4,7 @@ use super::scrollbar::{beside, draw_scrollbar};
 use super::text::{cells, field_spans, fit, span};
 use crate::app::keys::{Action, Key};
 use crate::app::mouse::{HitMap, HitTarget};
+use crate::app::scrollbar::ScrollView;
 use crate::app::{self, DiffBody, State};
 use crate::config::Config;
 use crate::config::settings::{self, SETTINGS};
@@ -54,7 +55,7 @@ pub(super) fn draw_keybinds(frame: &mut Frame, screen: Rect, scroll: u16, hits: 
             hits.targets.push((line, HitTarget::Binding(*action)));
         }
     }
-    draw_scrolled(frame, inner, entries.into_iter().map(|(line, _)| line).collect(), scroll)
+    draw_scrolled(frame, inner, entries.into_iter().map(|(line, _)| line).collect(), scroll, hits)
 }
 
 pub(super) fn draw_settings(
@@ -130,7 +131,7 @@ pub(super) fn draw_summary(
     let wanted: u16 = lines.len().try_into().unwrap_or(u16::MAX);
     let height = height_above_footer(screen, wanted);
     let inner = draw_box(frame, centered(screen, width, height), title, hits);
-    draw_scrolled(frame, inner, lines, scroll)
+    draw_scrolled(frame, inner, lines, scroll, hits)
 }
 
 /// The session's worktree diff, one line per row and cut to the box, never
@@ -159,7 +160,7 @@ pub(super) fn draw_diff(
     let wanted: u16 = lines.len().try_into().unwrap_or(u16::MAX);
     let height = height_above_footer(screen, wanted);
     let inner = draw_box(frame, centered(screen, width, height), format!(" {key} diff "), hits);
-    draw_scrolled(frame, inner, lines, scroll)
+    draw_scrolled(frame, inner, lines, scroll, hits)
 }
 
 fn diff_style(text: &str) -> Style {
@@ -178,11 +179,12 @@ fn diff_style(text: &str) -> Style {
 
 /// Draws `lines` in `inner` scrolled down by `scroll` lines, with a scrollbar
 /// beside them when they do not all fit, and returns how far they can scroll.
-fn draw_scrolled(frame: &mut Frame, inner: Rect, lines: Vec<Line<'static>>, scroll: u16) -> u16 {
+fn draw_scrolled(frame: &mut Frame, inner: Rect, lines: Vec<Line<'static>>, scroll: u16, hits: &mut HitMap) -> u16 {
     let wanted: u16 = lines.len().try_into().unwrap_or(u16::MAX);
     let max_scroll = wanted.saturating_sub(inner.height);
     let scroll = scroll.min(max_scroll);
-    draw_scrollbar(frame, beside(inner), usize::from(wanted), usize::from(scroll));
+    let lines_from = (usize::from(wanted), usize::from(scroll));
+    draw_scrollbar(frame, beside(inner), ScrollView::Overlay, lines_from, hits);
     frame.render_widget(Paragraph::new(lines).scroll((scroll, 0)), inner);
     max_scroll
 }

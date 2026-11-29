@@ -4,6 +4,7 @@ use super::keys::{Action, Key, act};
 use super::list::{Move, RowKey, Tab, move_selection, select};
 use super::menus::click_setting;
 use super::msg::{Cmd, DOUBLE_CLICK, Msg};
+use super::scrollbar::{self, Bar, ScrollView};
 use super::{Focus, State, update};
 use crate::config::settings::Setting;
 use crate::domain::{Mode, PageUrl};
@@ -21,6 +22,9 @@ pub struct HitMap {
     /// Cells that the terminal links to a page (OSC 8): the shell writes the
     /// links over these cells after the draw, so the cells keep their width.
     pub links: Vec<(Rect, PageUrl)>,
+    /// The list's lines top to bottom, each with the row drawn on it. Group
+    /// headings and blank lines have none.
+    pub list_lines: Vec<Option<RowKey>>,
 }
 
 impl HitMap {
@@ -29,6 +33,14 @@ impl HitMap {
     pub fn at(&self, column: u16, row: u16) -> Option<(Rect, HitTarget)> {
         let pos = Position { x: column, y: row };
         self.targets.iter().rev().find(|(rect, _)| rect.contains(pos)).copied()
+    }
+
+    /// The scrollbar drawn for `view`, with its track.
+    pub fn scrollbar(&self, view: ScrollView) -> Option<(Rect, Bar)> {
+        self.targets.iter().find_map(|(rect, target)| match target {
+            HitTarget::Scrollbar(bar) if bar.view == view => Some((*rect, *bar)),
+            _ => None,
+        })
     }
 }
 
@@ -55,6 +67,8 @@ pub enum HitTarget {
     Setting(Setting),
     /// Keybinds menu entry: close the menu and run the binding's action.
     Binding(Action),
+    /// The track of a scrollbar: drag its thumb, or page with the track.
+    Scrollbar(Bar),
 }
 
 pub(super) fn on_mouse(state: &mut State, ev: MouseEvent, now: Instant) -> Vec<Cmd> {
@@ -63,6 +77,11 @@ pub(super) fn on_mouse(state: &mut State, ev: MouseEvent, now: Instant) -> Vec<C
         MouseEventKind::ScrollDown => wheel(state, Move::Down),
         MouseEventKind::ScrollUp => wheel(state, Move::Up),
         MouseEventKind::Down(MouseButton::Left) => click(state, ev.column, ev.row, now),
+        MouseEventKind::Drag(MouseButton::Left) => scrollbar::drag(state, ev.row),
+        MouseEventKind::Up(MouseButton::Left) => {
+            state.grab = None;
+            Vec::new()
+        }
         _ => Vec::new(),
     }
 }
@@ -112,6 +131,7 @@ fn click(state: &mut State, column: u16, row: u16, now: Instant) -> Vec<Cmd> {
             _ => {}
         },
         HitTarget::Setting(setting) => return click_setting(state, setting),
+        HitTarget::Scrollbar(bar) => return scrollbar::press(state, rect, bar, row),
         HitTarget::Binding(action) => {
             if matches!(state.focus, Focus::Keybinds { .. }) {
                 state.focus = Focus::List;

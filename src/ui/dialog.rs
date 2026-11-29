@@ -4,6 +4,7 @@ use super::scrollbar::{beside, draw_scrollbar};
 use super::text::{cells, fit_spans, one_line, span, spans_width, wrap};
 use crate::app::keys::Key;
 use crate::app::mouse::{HitMap, HitTarget};
+use crate::app::scrollbar::ScrollView;
 use crate::app::{self, State, dialog::DialogField};
 use crate::domain::Mode;
 use crate::session::request::Launch;
@@ -156,12 +157,8 @@ pub(super) fn draw_dialog(
     frame.render_widget(&styled_input(&d.prompt, focus(DialogField::Prompt)), indent(prompt));
     hits.targets.push((prompt_l, HitTarget::Field(DialogField::Prompt)));
     hits.targets.push(text_target(&d.prompt, DialogField::Prompt, indent(prompt)));
-    draw_scrollbar(
-        frame,
-        beside(indent(prompt)),
-        d.prompt.lines().len(),
-        usize::from(scroll_of(&d.prompt, indent(prompt)).0),
-    );
+    let lines_from = (d.prompt.lines().len(), usize::from(scroll_of(&d.prompt, indent(prompt)).0));
+    draw_scrollbar(frame, beside(indent(prompt)), ScrollView::Prompt, lines_from, hits);
 
     frame.render_widget(Paragraph::new(run_lines), runs);
     if let Some(e) = &d.error {

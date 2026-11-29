@@ -155,6 +155,11 @@ pub(super) fn click_dialog(dialog: &mut StartDialog, target: HitTarget, at: (u16
             let input = if field == DialogField::Branch { &mut dialog.branch } else { &mut dialog.prompt };
             input.move_cursor(tui_textarea::CursorMove::Jump(top.saturating_add(at.1), left.saturating_add(at.0)));
         }
-        HitTarget::Tab(_) | HitTarget::Row(_) | HitTarget::Key(_) | HitTarget::Setting(_) | HitTarget::Binding(_) => {}
+        HitTarget::Tab(_)
+        | HitTarget::Row(_)
+        | HitTarget::Key(_)
+        | HitTarget::Setting(_)
+        | HitTarget::Binding(_)
+        | HitTarget::Scrollbar(_) => {}
     }
 }
