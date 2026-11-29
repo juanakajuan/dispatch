@@ -1,5 +1,6 @@
 use super::markdown;
 use super::palette;
+use super::scrollbar::{beside, draw_scrollbar};
 use super::text::{cells, fit_spans, one_line, span, spans_width, wrap};
 use crate::app::keys::Key;
 use crate::app::mouse::{HitMap, HitTarget};
@@ -155,6 +156,12 @@ pub(super) fn draw_dialog(
     frame.render_widget(&styled_input(&d.prompt, focus(DialogField::Prompt)), indent(prompt));
     hits.targets.push((prompt_l, HitTarget::Field(DialogField::Prompt)));
     hits.targets.push(text_target(&d.prompt, DialogField::Prompt, indent(prompt)));
+    draw_scrollbar(
+        frame,
+        beside(indent(prompt)),
+        d.prompt.lines().len(),
+        usize::from(scroll_of(&d.prompt, indent(prompt)).0),
+    );
 
     frame.render_widget(Paragraph::new(run_lines), runs);
     if let Some(e) = &d.error {
@@ -213,11 +220,17 @@ pub(super) fn draw_buttons(frame: &mut Frame, row: Rect, hits: &mut HitMap) {
 
 /// A click target for a text input drawn in `rect`.
 fn text_target(input: &tui_textarea::TextArea<'static>, field: DialogField, rect: Rect) -> (Rect, HitTarget) {
+    let (top, left) = scroll_of(input, rect);
+    (rect, HitTarget::Text { field, top, left })
+}
+
+/// The first line and column of `input` drawn in `rect`.
+fn scroll_of(input: &tui_textarea::TextArea<'static>, rect: Rect) -> (u16, u16) {
     // tui-textarea does not show its scroll, so this copies its rule: https://github.com/rhysd/tui-textarea/issues/82
     let (row, col) = input.cursor();
     let scroll_from_zero = |cursor: usize, len: u16| {
         let cursor = u16::try_from(cursor).unwrap_or(u16::MAX);
         cursor.saturating_sub(len.saturating_sub(1))
     };
-    (rect, HitTarget::Text { field, top: scroll_from_zero(row, rect.height), left: scroll_from_zero(col, rect.width) })
+    (scroll_from_zero(row, rect.height), scroll_from_zero(col, rect.width))
 }

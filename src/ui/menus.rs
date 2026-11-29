@@ -1,5 +1,6 @@
 use super::markdown;
 use super::palette;
+use super::scrollbar::{beside, draw_scrollbar};
 use super::text::{cells, field_spans, fit, span};
 use crate::app::keys::{Action, Key};
 use crate::app::mouse::{HitMap, HitTarget};
@@ -53,9 +54,7 @@ pub(super) fn draw_keybinds(frame: &mut Frame, screen: Rect, scroll: u16, hits: 
             hits.targets.push((line, HitTarget::Binding(*action)));
         }
     }
-    let lines: Vec<Line<'static>> = entries.into_iter().map(|(line, _)| line).collect();
-    frame.render_widget(Paragraph::new(lines).scroll((scroll, 0)), inner);
-    max_scroll
+    draw_scrolled(frame, inner, entries.into_iter().map(|(line, _)| line).collect(), scroll)
 }
 
 pub(super) fn draw_settings(
@@ -131,9 +130,7 @@ pub(super) fn draw_summary(
     let wanted: u16 = lines.len().try_into().unwrap_or(u16::MAX);
     let height = height_above_footer(screen, wanted);
     let inner = draw_box(frame, centered(screen, width, height), title, hits);
-    let max_scroll = wanted.saturating_sub(inner.height);
-    frame.render_widget(Paragraph::new(lines).scroll((scroll.min(max_scroll), 0)), inner);
-    max_scroll
+    draw_scrolled(frame, inner, lines, scroll)
 }
 
 /// The session's worktree diff, one line per row and cut to the box, never
@@ -162,9 +159,7 @@ pub(super) fn draw_diff(
     let wanted: u16 = lines.len().try_into().unwrap_or(u16::MAX);
     let height = height_above_footer(screen, wanted);
     let inner = draw_box(frame, centered(screen, width, height), format!(" {key} diff "), hits);
-    let max_scroll = wanted.saturating_sub(inner.height);
-    frame.render_widget(Paragraph::new(lines).scroll((scroll.min(max_scroll), 0)), inner);
-    max_scroll
+    draw_scrolled(frame, inner, lines, scroll)
 }
 
 fn diff_style(text: &str) -> Style {
@@ -179,6 +174,17 @@ fn diff_style(text: &str) -> Style {
     } else {
         palette::PLAIN
     }
+}
+
+/// Draws `lines` in `inner` scrolled down by `scroll` lines, with a scrollbar
+/// beside them when they do not all fit, and returns how far they can scroll.
+fn draw_scrolled(frame: &mut Frame, inner: Rect, lines: Vec<Line<'static>>, scroll: u16) -> u16 {
+    let wanted: u16 = lines.len().try_into().unwrap_or(u16::MAX);
+    let max_scroll = wanted.saturating_sub(inner.height);
+    let scroll = scroll.min(max_scroll);
+    draw_scrollbar(frame, beside(inner), usize::from(wanted), usize::from(scroll));
+    frame.render_widget(Paragraph::new(lines).scroll((scroll, 0)), inner);
+    max_scroll
 }
 
 /// A box of at most `width` by `height`, centered on the screen.
