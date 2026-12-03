@@ -48,6 +48,23 @@ if grep -rnE 'toast\.text(\(\))?\.contains\(|text(\(\))?\.contains\("failed"\)' 
   echo "The view colours a toast by its words, so a warning that says \"failed\" turns red. Match on toast.level() instead."; fail=1
 fi
 
+if grep -rnE '^[[:space:]]*mod tests[[:space:]]*\{' src/app src/ui; then
+  echo "An inline test module in app or ui. Put the tests in the tests/ folder of that module, one file per feature (src/app/tests/<feature>.rs), and declare the file in tests/mod.rs."; fail=1
+fi
+
+approved_deps="crossterm jiff pulldown-cmark ratatui serde serde_json tui-textarea"
+deps=$(awk '/^\[(dev-|build-)?dependencies\]/ { d = 1; next } /^\[/ { d = 0 } d && /^[A-Za-z0-9_-]+[[:space:]]*=/ { sub(/[[:space:]]*=.*/, ""); print }' Cargo.toml | sort -u | tr '\n' ' ')
+if [ "${deps% }" != "$approved_deps" ]; then
+  echo "Cargo.toml: the dependencies are \"${deps% }\", but the approved list is \"$approved_deps\". Ask the user before you add a dependency. After the user agrees, change approved_deps in scripts/structure.sh in the same commit."; fail=1
+fi
+
+races_covered="src/app/merge.rs src/app/sessions.rs src/app/dialog.rs src/app/mod.rs src/app/mouse.rs src/jobs.rs src/session/plan.rs src/merge/job.rs"
+# shellcheck disable=SC2086
+races_now=$(cat $races_covered | cksum | tr ' ' '-')
+if [ "$races_now" != "$(cat src/app/tests/races/synced)" ]; then
+  echo "A file that the race check covers changed ($races_covered). Run \`cargo test --release races -- --ignored\` (about 60 s). When it passes and races/world.rs still copies the jobs in src/jobs.rs, write \"$races_now\" to src/app/tests/races/synced. A failure prints the shortest counterexample."; fail=1
+fi
+
 # A run of full-line `//` comments passes when one of its lines has a link.
 # shellcheck disable=SC2016
 if ! find src -name '*.rs' | sort | xargs awk '

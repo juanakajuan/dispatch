@@ -49,4 +49,17 @@ ok "the refusal names the limit and the fix" \
   '[[ $err =~ ^verify:\ tmux\ socket\ path\ is\ [0-9]+\ bytes,\ over\ the\ limit\ of\ (103|107):\ "$home"/[0-9-]+/tmux/sock\.\ Set\ DISPATCH_VERIFY_HOME\ to\ a\ shorter\ folder\.$ ]]'
 ok "a refused up leaves no run behind" '[[ -z $(ls -A "$home" 2>/dev/null) ]]'
 
+want_h2=$'## Sub-features\n## How to get to it (user POV)\n## Driving it with verify.sh\n## Gotchas'
+shopt -s nullglob
+for recipe in ../features/*.md; do
+  name="$(basename "$recipe")"
+  [[ $name == README.md ]] && continue
+  ok "$name starts with an H1 title" '[[ $(head -1 "$recipe") == "# "* ]]'
+  eq "$name has the four H2 sections of a recipe, in order (more sections go after them)" \
+    "$want_h2" "$(grep '^## ' "$recipe" | head -4)"
+  eq "$name: the driving section starts with Preconditions:" "Preconditions:" \
+    "$(awk '/^## Driving it with verify.sh/ { on = 1; next } on && NF { print substr($0, 1, 14); exit }' "$recipe")"
+  ok "$name is in the index features/README.md" 'grep -qF "(./$name)" ../features/README.md'
+done
+
 exit "$fails"

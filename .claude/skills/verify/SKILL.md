@@ -65,7 +65,7 @@ Run this first, and again when anything looks wrong. It is read-only.
 $V doctor "$RUN"
 ```
 
-It checks: the run's tmux server answers, the drive pane is alive and runs this run's binary, the environment of the drive pane is readable, the drive pane has the gh guard first on `PATH`, `TMUX` in the drive pane points at the run's socket, the drive pane has no herdr, herdr app, or SSH variables (except `SSH_CONNECTION` with `--over-ssh`) and no variable outside the allowlist, the binary is the same as `target/debug/dispatch` and is not older than `src/`, `gh` is logged in as the drive server sees it, the clone has `origin/HEAD` and tracks every `origin` branch, `gh` in the clone resolves to the run's repo, the last fetch did not fail, and the header shows a fetch age. Doctor reads the pane process from `/proc` on Linux and from `ps` on macOS. If it cannot read the environment, the two leak checks fail too: they never pass on an empty answer. It then prints the tab row, the repo and freshness line, and the key bar. A `FAIL` on the binary checks means you changed the code after `up`: run `build`, `down`, `up`. The fetch-age check fails on the Sessions tab, because only tabs 1 and 2 show an age. Press `1` and run it again.
+It prints one `ok` or `FAIL` line for each check, then the tab row, the repo and freshness line, and the key bar. A `FAIL` on the binary checks means you changed the code after `up`: run `build`, `down`, `up`. The fetch-age check fails on the Sessions tab, because only tabs 1 and 2 show an age. Press `1` and run it again.
 
 ## Drive
 
@@ -102,7 +102,7 @@ $V shot "$RUN" start-dialog    # evidence/NN-start-dialog.txt and .ansi (with co
 $V state "$RUN" after-start    # evidence/NN-after-start.state.txt: git worktree list, dispatch markers, tmux windows
 ```
 
-To put shots in an issue or PR (AGENTS.md says when), make images from the `.ansi` files and publish them:
+To put shots in an issue or PR (the hook `.claude/hooks/media-gate.sh` says when), make images from the `.ansi` files and publish them:
 
 ```sh
 M=.claude/skills/verify/scripts/media.sh

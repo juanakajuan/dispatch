@@ -34,14 +34,9 @@ This directory is the maintained source for verifying what a dispatch user sees 
 - Name the repo, the issue or PR number, and the evidence file for each claim.
 - If a precondition is missing (no open issue, no open PR), report the journey as not verified and say why. Do not prove it through a different path.
 
-## Feature entry contract
+## Keep the recipes true
 
-Each feature file starts with an H1 title and one paragraph about the user-visible behavior. Then it has exactly these four H2 sections in this order:
-
-1. `Sub-features`: short IDs with one line each.
-2. `How to get to it (user POV)`: every user entry point.
-3. `Driving it with verify.sh`: starts with `Preconditions:`, then labeled bullets that pair a user action, an exact command, and the result you can see.
-4. `Gotchas`: traps that waste or invalidate a run.
+If you change a key, a screen, or a flow, update its recipe here in the same commit. No check catches a stale recipe. `verify_test.sh` checks only the shape of a feature file.
 
 ## Features
 
