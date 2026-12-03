@@ -48,8 +48,13 @@ if grep -rnE 'toast\.text(\(\))?\.contains\(|text(\(\))?\.contains\("failed"\)' 
   echo "The view colours a toast by its words, so a warning that says \"failed\" turns red. Match on toast.level() instead."; fail=1
 fi
 
-if grep -rnE '^[[:space:]]*mod tests[[:space:]]*\{' src/app src/ui; then
-  echo "An inline test module in app or ui. Put the tests in the tests/ folder of that module, one file per feature (src/app/tests/<feature>.rs), and declare the file in tests/mod.rs."; fail=1
+if grep -rnE '^[[:space:]]*mod [a-z_]+[[:space:]]*\{' src/app src/ui --exclude-dir=tests; then
+  echo "An inline module in app or ui. If it holds tests, put them in the tests/ folder of that module, one file per feature (src/app/tests/<feature>.rs), and declare the file in tests/mod.rs. If it holds code, make it a file."; fail=1
+fi
+
+if grep -rnE '(Instant|Timestamp|SystemTime|Zoned)::now\(' src/app src/ui --exclude-dir=tests |
+  grep -vE '^src/ui/(mod|header)\.rs:'; then
+  echo "app or ui reads the clock, so no test can set the time. In app, take the time from the Msg that carries it (Msg::Tick, or an \`at\` field that jobs.rs stamps). In ui, use the \`now\` that draw passes down."; fail=1
 fi
 
 approved_deps="crossterm jiff pulldown-cmark ratatui serde serde_json tui-textarea"
