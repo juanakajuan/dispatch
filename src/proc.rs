@@ -66,6 +66,30 @@ impl fmt::Display for ProcError {
     }
 }
 
+/// Variables that point git at another repository than the one at `cwd`.
+/// Every call names its repository by `cwd`, so a child never gets them. A
+/// git hook sets `GIT_DIR` and `GIT_INDEX_FILE`, so without this the tests
+/// that `scripts/check.sh` runs from the pre-push hook would commit into
+/// the checkout being pushed. The list is `git rev-parse --local-env-vars`:
+/// <https://git-scm.com/docs/git-rev-parse#Documentation/git-rev-parse.txt---local-env-vars>
+const REPO_VARS: [&str; 15] = [
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_CONFIG",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_COUNT",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_GRAFT_FILE",
+    "GIT_INDEX_FILE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_PREFIX",
+    "GIT_SHALLOW_FILE",
+    "GIT_COMMON_DIR",
+];
+
 pub fn run<I, S>(program: &str, args: I, cwd: &Path) -> Result<String, ProcError>
 where
     I: IntoIterator<Item = S>,
@@ -80,7 +104,11 @@ where
         clippy::disallowed_methods,
         reason = "the one place `run` spawns a child; everything else calls `proc::run`"
     )]
-    let output = Command::new(program)
+    let mut command = Command::new(program);
+    for var in REPO_VARS {
+        command.env_remove(var);
+    }
+    let output = command
         .args(&args)
         .current_dir(cwd)
         .env("GIT_TERMINAL_PROMPT", "0")
