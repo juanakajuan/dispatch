@@ -463,3 +463,31 @@ fn a_pr_session_row_shows_pr_number_and_the_pr_title_and_its_pr_state() {
     assert!(row.contains("PR #11 open"), "the summary shows the PR state: {row}");
     assert!(screen.lines().any(|l| l.contains("#3 Retry queue")), "the issue session row keeps its plain #3\n{screen}");
 }
+
+#[test]
+fn an_archived_session_shows_under_archived_with_its_branch_work_and_age() {
+    use crate::session::ArchiveId;
+    use crate::session::archive::Archive;
+    let mut state = full_state();
+    let at = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(3);
+    let id = ArchiveId { key: issue_key(2), at: jiff::Timestamp::from_second(at.as_second()).expect("time") };
+    let archive = Archive {
+        id,
+        branch: BranchName::parse("docs/2-plugins").expect("branch"),
+        harness: crate::config::Harness::Claude,
+        mode: crate::domain::Mode::Implement,
+        unpushed: 2,
+        uncommitted: 1,
+    };
+    state.archives.insert(id, archive);
+    send(&mut state, KeyCode::Char('3'));
+    assert!(!text(&render(&state, 100, 20)).contains("Archived"), "hidden without state:archived");
+    state.tabs.sessions.filter.set("state:archived");
+    let buf = render(&state, 100, 20);
+    let screen = text(&buf);
+    assert!(screen.contains("Archived 1"), "{screen}");
+    let line = screen.lines().find(|l| l.contains("#2 Docs")).expect(&screen);
+    let words: Vec<&str> = line.split_whitespace().collect();
+    assert_eq!(words[words.len() - 5..], ["archived", "docs/2-plugins", "±1", "↑2", "3h"], "{line}");
+    assert!(screen.contains("u to restore"), "{screen}");
+}

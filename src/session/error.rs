@@ -1,3 +1,4 @@
+use super::archive::ArchiveId;
 use super::tmux::WindowId;
 use super::worktree::WORKTREES_DIR;
 use crate::domain::{BranchName, GithubRef, OriginRef, SessionKey};
@@ -19,6 +20,9 @@ pub enum SessionError {
     NotACount(String),
     /// origin's URL has no `owner/name` path to swap for a fork's.
     NoForkUrl(String),
+    /// The archive is gone: restored or deleted since the last look.
+    NoArchive(ArchiveId),
+    Restore(RestoreConflict),
 }
 
 impl fmt::Display for SessionError {
@@ -32,6 +36,8 @@ impl fmt::Display for SessionError {
             SessionError::NotVisibleAfterStart(key) => write!(f, "session for {key} is not visible after start"),
             SessionError::NotACount(raw) => write!(f, "git rev-list printed {raw:?} instead of a commit count"),
             SessionError::NoForkUrl(origin) => write!(f, "can not make a fork's URL from origin's URL {origin:?}"),
+            SessionError::NoArchive(id) => write!(f, "{} has no archive from that time any more", id.key),
+            SessionError::Restore(c) => c.fmt(f),
         }
     }
 }
@@ -64,6 +70,26 @@ impl fmt::Display for StartConflict {
             StartConflict::PathTaken(path) => {
                 write!(f, "{} exists and is not a git worktree. Move it away and start again.", path.display())
             }
+        }
+    }
+}
+
+/// Why a restore would overwrite something, so it does nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RestoreConflict {
+    SessionExists(SessionKey),
+    BranchExists(BranchName),
+    PathTaken(PathBuf),
+}
+
+impl fmt::Display for RestoreConflict {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RestoreConflict::SessionExists(key) => write!(f, "{key} already has a session. Remove it first"),
+            RestoreConflict::BranchExists(branch) => {
+                write!(f, "branch {} already exists. Rename or delete it first", branch.as_str())
+            }
+            RestoreConflict::PathTaken(path) => write!(f, "{} exists. Move it away first", path.display()),
         }
     }
 }

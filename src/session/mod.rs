@@ -7,7 +7,11 @@
 //! - tmux window option `@dispatch-worktree` (and `@dispatch-waiting`): which
 //!   window runs the agent in which worktree
 //!
-//! `observe()` reads all three and joins them on the worktree path. A
+//! - `refs/dispatch/archive/<dir>/<seconds>`: sessions that `remove` took
+//!   away with work that no remote had, until a restore or their age deletes
+//!   them (see `archive`)
+//!
+//! `observe()` reads the first three and joins them on the worktree path. A
 //! worktree at `.claude/worktrees/<issue>` stays that issue's session when it
 //! has another branch checked out. Nothing is cached here; `Workspace` is
 //! immutable and `Clone`, so each worker thread gets its own copy and no lock
@@ -17,6 +21,7 @@
 //! tmux server restart, and a reboot. `git branch -D` deletes the `branch.<b>`
 //! section, so a deleted branch leaves no stale marker.
 
+pub mod archive;
 mod diff;
 pub mod error;
 mod git;
@@ -33,6 +38,7 @@ mod tmux;
 mod work;
 mod worktree;
 
+pub use archive::{ArchiveId, Archives};
 pub use diff::Diff;
 pub use start_argv::StartPreview;
 pub use work::{Push, Work, Works};
@@ -113,6 +119,8 @@ pub struct StartOutcome {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemoveOutcome {
     Removed,
+    /// Removed, and its work that no remote had is in this archive.
+    Archived(ArchiveId),
     Refused(RemoveRefusal),
 }
 
@@ -218,16 +226,36 @@ impl Workspace {
         each_backend!(&self.mux, mux => ops::stop(self, mux, key))
     }
 
+    /// `D`. Work that no remote has goes to an archive first, when the
+    /// worktree is on the session branch. Elsewhere it refuses.
     pub fn remove(&self, target: &RemoveTarget) -> Result<RemoveOutcome, SessionError> {
         each_backend!(&self.mux, mux => ops::remove(self, mux, target))
     }
 
+    /// Refuses work that no remote has, as `clean` does.
     pub fn stop_and_remove(&self, target: &RemoveTarget) -> Result<RemoveOutcome, SessionError> {
         each_backend!(&self.mux, mux => ops::stop_and_remove(self, mux, target))
     }
 
     pub fn clean(&self, targets: &[RemoveTarget]) -> CleanReport {
         each_backend!(&self.mux, mux => ops::clean(self, mux, targets))
+    }
+
+    /// The sessions that `remove` archived. Read with git only.
+    pub fn archives(&self) -> Result<Archives, SessionError> {
+        archive::list(&self.repo_root).map_err(SessionError::Git)
+    }
+
+    /// Brings an archived session back as an exited session. Refuses when
+    /// its key has a session, or its branch or worktree dir exists.
+    pub fn restore(&self, id: ArchiveId) -> Result<Session, SessionError> {
+        each_backend!(&self.mux, mux => ops::restore(self, mux, id))
+    }
+
+    /// Deletes the archives older than `days`, and returns them.
+    pub fn prune_archives(&self, days: u32) -> Result<Vec<ArchiveId>, SessionError> {
+        let cutoff = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * i64::from(days));
+        archive::prune(&self.repo_root, cutoff).map_err(SessionError::Git)
     }
 
     /// Types `text` into the session's Claude prompt and submits it. Refuses

@@ -177,12 +177,6 @@ pub(super) fn add_worktree(
     git(root, super::start_argv::worktree_add_args(&dir.to_string_lossy(), branch.as_str(), create_from)).map(|_| ())
 }
 
-/// Whether `git status --porcelain` in the worktree lists any change,
-/// untracked files included.
-pub(super) fn has_uncommitted(worktree: &Path) -> Result<bool, ProcError> {
-    git(worktree, ["status", "--porcelain"]).map(|t| !t.trim().is_empty())
-}
-
 fn commit_exists(worktree: &Path, oid: &CommitOid) -> Result<bool, ProcError> {
     let s = oid.as_str();
     if s.is_empty() || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -279,9 +273,22 @@ pub(super) fn left_right(root: &Path, left: &str, right: &str) -> Result<(u32, u
     Ok((l.parse().map_err(|_| bad())?, r.parse().map_err(|_| bad())?))
 }
 
-/// No `--force`: git itself refuses a worktree with changes.
-pub(super) fn remove_worktree(root: &Path, worktree: &Path) -> Result<(), ProcError> {
-    git(root, ["worktree".as_ref(), "remove".as_ref(), worktree.as_os_str()]).map(|_| ())
+/// Whether `remove_worktree` drops uncommitted files.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Force {
+    /// git itself refuses a worktree with changes.
+    No,
+    /// Only after an archive saved them.
+    Yes,
+}
+
+pub(super) fn remove_worktree(root: &Path, worktree: &Path, force: Force) -> Result<(), ProcError> {
+    let mut args: Vec<&std::ffi::OsStr> = vec!["worktree".as_ref(), "remove".as_ref()];
+    if force == Force::Yes {
+        args.push("--force".as_ref());
+    }
+    args.push(worktree.as_os_str());
+    git(root, args).map(|_| ())
 }
 
 /// `-D`, because the caller proved that every commit is on a remote, and

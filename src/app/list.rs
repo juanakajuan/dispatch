@@ -1,9 +1,9 @@
 use super::State;
-use super::filter::{Facets, Has, Is, Query};
+use super::filter::{Facets, Has, Is, Query, RowState};
 use super::text_field::TextField;
 use super::toast;
 use crate::domain::{GithubRef, Issue, IssueNumber, PrBranch, PrNumber, PrState, PullRequest, SessionKey};
-use crate::session::{Session, SessionState};
+use crate::session::{ArchiveId, Session, SessionState};
 use crate::sort::{self, Cycle, IssueSort, PrSort, SessionSort};
 use std::collections::BTreeSet;
 
@@ -46,6 +46,8 @@ pub enum SessionGroup {
     Working,
     Exited,
     Merged,
+    /// Removed with work that no remote had. Listed only for `state:archived`.
+    Archived,
 }
 
 impl Group {
@@ -62,12 +64,14 @@ impl Group {
             Group::Pr(PrGroup::Draft) => "Draft",
             Group::Pr(PrGroup::Closed) => "Closed",
             Group::Session(SessionGroup::Exited) => "Exited",
+            Group::Session(SessionGroup::Archived) => "Archived",
         }
     }
 }
 
 pub fn group_of(state: &State, key: RowKey) -> Group {
     match key {
+        RowKey::Archive(_) => Group::Session(SessionGroup::Archived),
         RowKey::Session(n) => Group::Session(match activity(state, n) {
             _ if session_merged(state, n) => SessionGroup::Merged,
             Some(SessionState::NeedsYou) => SessionGroup::NeedsYou,
@@ -100,6 +104,8 @@ pub enum RowKey {
     Issue(IssueNumber),
     Pr(PrNumber),
     Session(SessionKey),
+    /// An archived session on the Sessions tab.
+    Archive(ArchiveId),
 }
 
 /// The page `o` opens for a row. A session row opens its issue or PR. Exhaustive,
@@ -109,7 +115,7 @@ impl From<RowKey> for GithubRef {
         match key {
             RowKey::Issue(n) => GithubRef::Issue(n),
             RowKey::Pr(n) => GithubRef::Pr(n),
-            RowKey::Session(key) => key.into(),
+            RowKey::Session(key) | RowKey::Archive(ArchiveId { key, .. }) => key.into(),
         }
     }
 }
@@ -119,7 +125,8 @@ impl From<RowKey> for GithubRef {
 pub struct Tabs {
     pub issues: TabState<IssueNumber, IssueSort>,
     pub prs: TabState<PrNumber, PrSort>,
-    pub sessions: TabState<SessionKey, SessionSort>,
+    /// A session row or an archive row.
+    pub sessions: TabState<RowKey, SessionSort>,
 }
 
 /// A tab's selected row, sort mode, and `/` filter. Selection stores the
@@ -179,7 +186,7 @@ impl Tabs {
         match key {
             RowKey::Issue(n) => self.issues.selected = Some(n),
             RowKey::Pr(n) => self.prs.selected = Some(n),
-            RowKey::Session(n) => self.sessions.selected = Some(n),
+            RowKey::Session(_) | RowKey::Archive(_) => self.sessions.selected = Some(key),
         }
     }
 
@@ -187,7 +194,7 @@ impl Tabs {
         match tab {
             Tab::Issues => self.issues.selected.map(RowKey::Issue),
             Tab::Prs => self.prs.selected.map(RowKey::Pr),
-            Tab::Sessions => self.sessions.selected.map(RowKey::Session),
+            Tab::Sessions => self.sessions.selected,
         }
     }
 }
@@ -212,7 +219,7 @@ pub(super) fn jump_to(state: &mut State, key: RowKey) {
     let tab = match key {
         RowKey::Issue(_) => Tab::Issues,
         RowKey::Pr(_) => Tab::Prs,
-        RowKey::Session(_) => Tab::Sessions,
+        RowKey::Session(_) | RowKey::Archive(_) => Tab::Sessions,
     };
     state.tab = tab;
     state.tabs.select(key);
@@ -301,7 +308,21 @@ pub(super) fn sorted_rows(state: &State) -> Vec<RowKey> {
                 })
                 .collect();
             sort::sessions(&mut rows, state.tabs.sessions.sort, |key| activity(state, key));
-            rows.into_iter().map(RowKey::Session).collect()
+            let mut archives: Vec<ArchiveId> = state
+                .archives
+                .values()
+                .filter(|_| query.asks_for(RowState::Archived))
+                .filter(|a| {
+                    let title = session_title(state, a.id.key);
+                    query.matches(
+                        &[&a.id.key.to_string(), title, a.branch.as_str()],
+                        &facets(state, RowKey::Archive(a.id)),
+                    )
+                })
+                .map(|a| a.id)
+                .collect();
+            archives.sort_by_key(|id| std::cmp::Reverse(id.at));
+            rows.into_iter().map(RowKey::Session).chain(archives.into_iter().map(RowKey::Archive)).collect()
         }
     }
 }
@@ -319,6 +340,7 @@ pub fn session_title(state: &State, key: SessionKey) -> &str {
 fn facets(state: &State, key: RowKey) -> Facets<'_> {
     let group = Some(group_of(state, key));
     match key {
+        RowKey::Archive(id) => Facets { group, ..facets(state, RowKey::Session(id.key)) },
         RowKey::Issue(n) | RowKey::Session(SessionKey::Issue(n)) => {
             let lead = lead_pr(state, n);
             let session = SessionKey::Issue(n);
@@ -371,6 +393,7 @@ pub fn current_session(state: &State) -> Option<&Session> {
     match selected_row(state)? {
         RowKey::Issue(n) => state.sessions.get(&n.into()),
         RowKey::Session(key) => state.sessions.get(&key),
+        RowKey::Archive(_) => None,
         RowKey::Pr(n) => session_of_pr(state, state.prs.items.iter().find(|p| p.number == n)?),
     }
 }

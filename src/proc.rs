@@ -164,6 +164,14 @@ pub mod fake {
     thread_local! {
         static SCRIPT: RefCell<Option<Script>> = const { RefCell::new(None) };
         static CALLS: RefCell<Vec<Call>> = const { RefCell::new(Vec::new()) };
+        static REAL: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// Runs `programs` for real on this thread, while the script answers the
+    /// rest, so a test can drive a real git repository with a fake tmux.
+    /// Their calls are not in `calls`. Call it after `install`, which clears it.
+    pub fn run_for_real(programs: &[&'static str]) {
+        REAL.with(|r| *r.borrow_mut() = programs.to_vec());
     }
 
     /// Installs `script` for this thread and clears the call log. The script
@@ -171,6 +179,7 @@ pub mod fake {
     pub fn install(script: impl FnMut(&str) -> Result<String, ProcError> + 'static) {
         SCRIPT.with(|s| *s.borrow_mut() = Some(Box::new(script)));
         CALLS.with(|c| c.borrow_mut().clear());
+        REAL.with(|r| r.borrow_mut().clear());
     }
 
     pub fn calls() -> Vec<Call> {
@@ -186,6 +195,9 @@ pub mod fake {
         args: &[S],
         _cwd: &Path,
     ) -> Option<Result<String, ProcError>> {
+        if REAL.with(|r| r.borrow().contains(&program)) {
+            return None;
+        }
         record(program.to_string(), args)
     }
 

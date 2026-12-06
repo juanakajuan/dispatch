@@ -30,14 +30,14 @@ pub(super) struct Marked {
 }
 
 /// The `dispatch-mode` value.
-fn mode_label(mode: Mode) -> &'static str {
+pub(super) fn mode_label(mode: Mode) -> &'static str {
     match mode {
         Mode::PlanFirst => "plan",
         Mode::Implement => "implement",
     }
 }
 
-fn mode_from_label(label: &str) -> Option<Mode> {
+pub(super) fn mode_from_label(label: &str) -> Option<Mode> {
     [Mode::PlanFirst, Mode::Implement].into_iter().find(|m| mode_label(*m) == label)
 }
 

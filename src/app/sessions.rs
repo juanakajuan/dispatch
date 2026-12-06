@@ -86,6 +86,10 @@ pub(super) fn no_session(state: &mut State) {
     let row = match selected_row(state) {
         Some(RowKey::Issue(_)) => "this issue",
         Some(RowKey::Pr(_)) => "this PR",
+        Some(RowKey::Archive(id)) => {
+            toast::info(state, format!("{} is archived. Press u to restore it.", id.key));
+            return;
+        }
         Some(RowKey::Session(_)) | None => {
             toast::info(state, "No session here.".to_string());
             return;

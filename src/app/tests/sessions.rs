@@ -84,7 +84,7 @@ fn a_on_an_exited_session_with_no_conversation_opens_the_start_dialog() {
     let (mut state, _) = app();
     state.sessions.insert(issue_key(9), session(9, SessionState::Exited));
     state.tab = Tab::Sessions;
-    state.tabs.sessions.selected = Some(issue_key(9));
+    state.tabs.sessions.selected = Some(RowKey::Session(issue_key(9)));
     assert!(press(&mut state, key('a')).is_empty());
     assert!(!matches!(state.focus, Focus::Dialog(_)));
     assert_eq!(

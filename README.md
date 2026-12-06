@@ -102,6 +102,7 @@ A burst of events makes one load, at most one each 5 seconds.
 | `!` | Open a plain shell in the session's worktree, in a new window of the multiplexer. Claude's window stays as it is. It works for an exited session too. With hc, the shell joins the worktree's space |
 | `D` | Remove the worktree and the branch of a session that has exited or whose PR is merged. Press `D` twice to confirm. See [Remove a session's worktree](#remove-a-sessions-worktree) |
 | `c` | Remove all clean merged sessions. Press `c` twice to confirm. See [Remove a session's worktree](#remove-a-sessions-worktree) |
+| `u` | Restore the selected archived session. Filter with `state:archived` to list them. See [Restore an archived session](#restore-an-archived-session) |
 | `m` | Merge the selected PR, or the PR of the selected issue or session. Press `m` twice to confirm. A draft is marked ready first. A merge closes the session on the PR's branch. See [Merge](#merge) |
 | `o` | Open the selected issue or PR on GitHub. On the Sessions tab, open the session's issue |
 | `r` | Fetch the issues and pull requests now |
@@ -127,7 +128,7 @@ Press `/` and type to filter the tab that you see. Free text matches the number,
 | `assignee:octo`, `assignee:@me` | A row assigned to this login. `@me` is the login of `gh` |
 | `author:octo`, `author:@me` | A row that this login opened |
 | `milestone:v1` | A row in this milestone |
-| `state:open` | A row in this state. The words are `open`, `draft`, `merged`, `closed`, `needs-you`, `working`, `exited`, and `in-review` |
+| `state:open` | A row in this state. The words are `open`, `draft`, `merged`, `closed`, `needs-you`, `working`, `exited`, `in-review`, and `archived`. Archived sessions show only for `state:archived` |
 | `checks:pass` | A PR, or an issue with a PR, with these checks: `pass`, `fail`, `pending`, or `none` |
 | `has:pr`, `has:session` | A row with a PR, or with a session |
 | `is:fork`, `is:marked` | A row from a fork PR, or an issue that you marked with Space |
@@ -217,6 +218,7 @@ The file is optional. Its path is `$XDG_CONFIG_HOME/dispatch/config.json`, or `~
   "icons": "unicode",
   "multiplexer": "auto",
   "remove_on_merge": false,
+  "archive_days": 14,
   "saved_filters": []
 }
 ```
@@ -241,6 +243,8 @@ The file is optional. Its path is `$XDG_CONFIG_HOME/dispatch/config.json`, or `~
   With `"herdr-app"`, each issue runs as a terminal in the app, labelled so the app shows the issue's worktree as its own space under the repo. dispatch makes the worktree with `git worktree add`. Attach in the app switches the app to the issue's space, and dispatch keeps running in its own terminal. Outside the app, attach runs `hc attach` and takes over the current terminal. ctrl+\ detaches. A resume removes the exited terminal and starts a new one in the same space.
 
 - `remove_on_merge` is off by default (`false`). When enabled, a direct `m` merge stops the session on the PR's branch and removes its worktree and branch if the worktree is clean, sits on the session branch, and has no local commits beyond the merged PR head. If the worktree has uncommitted changes or extra local commits, the session window still closes, the worktree and branch stay intact, and one toast reports both. This setting applies at once to the next direct merge.
+
+- `archive_days` is how many days an archive of a removed session stays. The default is `14`. Each start of dispatch deletes the older archives. `0` deletes all of them at the next start. The settings menu does not change this value. See [Restore an archived session](#restore-an-archived-session).
 
 - `saved_filters` is a list of filters, for example `["assignee:@me", "label:bug"]`. It is empty by default. Up and Down in the `/` prompt go through them in this order. A filter that is empty or only spaces is an error. The settings menu does not change this list. Edit the file, then start dispatch again.
 
@@ -269,33 +273,50 @@ dispatch writes no state file. A session is derived from git and tmux each time:
 - The worktree of that branch is the session's directory. A worktree at `.claude/worktrees/<issue>` is also that issue's session, if a branch is marked for the issue. A worktree at `.claude/worktrees/pr-<n>` is the same for PR `n`. So the session stays when the worktree has a different branch checked out.
 - A tmux window with the option `@dispatch-worktree` set to that directory is the session's window.
 
+A session that `D` archived is a ref under `refs/dispatch/archive/`. See [Restore an archived session](#restore-an-archived-session).
+
 So you can quit dispatch, kill it, or restart the machine, and the sessions are still listed. A start is safe to repeat. dispatch looks at what exists and runs only the missing steps. A second start for the same issue does not make a second worktree.
 
-If a session's window is gone, the session shows as `exited`. If the PR on the session's branch is merged, the session shows a purple `✓` and sits in the `Merged` group, even when its window still runs. Its work is done, and `D` removes it. If you check out another branch inside the worktree, the session stays on the list. Its row shows `on <branch>, not <session branch>` in yellow. The PR and `D` still use the session branch. `D` also refuses while the commit that the worktree has checked out is on no remote.
+If a session's window is gone, the session shows as `exited`. If the PR on the session's branch is merged, the session shows a purple `✓` and sits in the `Merged` group, even when its window still runs. Its work is done, and `D` removes it. If you check out another branch inside the worktree, the session stays on the list. Its row shows `on <branch>, not <session branch>` in yellow. The PR and `D` still use the session branch. `D` refuses such a session while it has uncommitted changes, or while the commit that the worktree has checked out is on no remote.
 
 ## Remove a session's worktree
 
 Press `D` twice on a session that has exited, or whose PR is merged. The first press says what dispatch will remove. The second press does it:
 
-1. It checks the worktree again. If the worktree has changes that are not committed, dispatch does nothing and the toast says so. If the branch has commits that no remote has, dispatch does nothing and the toast says how many. Commit or push, then press `D` twice again.
+1. It checks the worktree again for changes that are not committed, and for commits of the branch that no remote has.
 2. It closes the session's window, if the window still exists.
-3. It runs `git worktree remove <path>`, without `--force`.
-4. It runs `git branch -D <branch>`. This is safe, because step 1 showed that every commit is on a remote. `-D` also removes the markers in `.git/config`, so the session leaves the list.
-5. It runs `git worktree prune` to clean up stale worktree metadata.
+3. If step 1 found such work, dispatch archives it. See [Restore an archived session](#restore-an-archived-session).
+4. It runs `git worktree remove <path>`. It adds `--force` only after an archive saved the changes.
+5. It runs `git branch -D <branch>`. Each commit is on a remote or in the archive. `-D` also removes the markers in `.git/config`, so the session leaves the list.
+6. It runs `git worktree prune` to clean up stale worktree metadata.
 
-If a PR was squash-merged or rebase-merged and its remote branch was deleted, `D` still removes the session when the worktree is clean, is on the session branch, and has no local commits beyond the merged PR head commit. `D` still refuses uncommitted changes, commits added after the PR head, or another checked-out branch with unpushed commits.
+If the worktree has another branch or a detached `HEAD` checked out, dispatch does not archive. It does nothing if step 1 found work, and the toast says what to commit or push.
 
-Press `c` twice to remove all clean merged sessions in one step. The key bar shows `c to clean merged` on the Sessions tab when at least one merged session is listed. dispatch skips sessions with uncommitted changes or unpushed commits, continues past per-session errors, runs `git worktree prune` once, and reports removed, skipped, and failed counts in one toast.
+If a PR was squash-merged or rebase-merged and its remote branch was deleted, `D` removes the session without an archive when the worktree is clean, is on the session branch, and has no local commits beyond the merged PR head commit. Uncommitted changes and commits added after the PR head go to an archive.
+
+Press `c` twice to remove all clean merged sessions in one step. The key bar shows `c to clean merged` on the Sessions tab when at least one merged session is listed. dispatch skips sessions with uncommitted changes or unpushed commits, and does not archive them. It continues past per-session errors, runs `git worktree prune` once, and reports removed, skipped, and failed counts in one toast.
 
 A session that is running or waits for you is not removed. Press `x` to stop it first. The exception is a session whose PR is merged: `D` and `c` close its window too. Any other key between the two presses cancels.
 
-To drop a worktree that has changes you do not want, remove it by hand from the main checkout:
+## Restore an archived session
 
-```
-tmux kill-window -t '#142'        # if the window still exists
-git worktree remove --force .claude/worktrees/142
-git branch -D fix/142-retry-queue-drops-jobs
-```
+When `D` removes a session that has work no remote has, dispatch keeps that work first. It runs `git add --all` in the worktree, and makes one commit of every file in the worktree, untracked files too, on top of the branch tip. Ignored files are not kept. The commit is under `refs/dispatch/archive/<issue>/<seconds>` (`pr-<n>` for a PR session), so `git gc` keeps it. It holds the branch name, the harness, and the mode. The toast says `Removed #N's worktree and branch, and archived its unsaved work. Filter with state:archived and press u to restore it.`
+
+To see the archives, type `/state:archived` on the Sessions tab. They show in the `Archived` group at the bottom, newest first. A row shows the branch, the uncommitted files (`±N`), the commits that no remote had (`↑N`), and the age of the archive. Without `state:archived`, the tab does not list them.
+
+Press `u` on an archived row to restore it. dispatch:
+
+1. Makes the branch again at the archived tip.
+2. Writes the markers again: `dispatch-issue` or `dispatch-pr`, `dispatch-harness`, and `dispatch-mode`.
+3. Makes the worktree again at `.claude/worktrees/<issue>`, the same path as before.
+4. Puts back the uncommitted files, unstaged. A file that was staged comes back unstaged.
+5. Deletes the archive.
+
+The session is then `exited`. Press `a` to resume it. Claude keeps its transcripts by worktree path, so `claude --continue` goes on with the same conversation. A PR session from a fork does not get its fork remote back.
+
+A restore does nothing, and the toast says why, if the key already has a session, if the branch exists, or if the worktree directory exists.
+
+Each start of dispatch deletes the archives older than `archive_days` days (14 by default). See [Config](#config). To delete one by hand, run `git update-ref -d refs/dispatch/archive/<issue>/<seconds>`. `git for-each-ref refs/dispatch/archive/` lists them.
 
 ## Check the code
 

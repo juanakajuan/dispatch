@@ -51,7 +51,7 @@ fn m_twice_on_a_conflicting_pr_that_closes_no_issue_starts_a_session_keyed_by_th
         (pr_key(11), "other", &StartFrom::Origin)
     );
     assert!(state.starting.contains(&pr_key(11)));
-    assert_eq!((state.tab, state.tabs.sessions.selected), (Tab::Sessions, Some(pr_key(11))));
+    assert_eq!((state.tab, state.tabs.sessions.selected), (Tab::Sessions, Some(RowKey::Session(pr_key(11)))));
     assert_eq!(toast(&state), "PR #11 has a merge conflict with main. Starting a session for PR #11 to fix it.");
 }
 
@@ -97,7 +97,7 @@ fn a_running_pr_session_fixes_its_pr_and_m_on_its_row_finds_the_pr() {
     running.branch = BranchName::parse("other").expect("branch");
     state.sessions.insert(pr_key(11), running);
     press(&mut state, key('3'));
-    state.tabs.sessions.selected = Some(pr_key(11));
+    state.tabs.sessions.selected = Some(RowKey::Session(pr_key(11)));
     press(&mut state, key('m'));
     assert_eq!(
         toast(&state),
@@ -135,7 +135,7 @@ fn ctrl_s_in_a_pr_dialog_starts_a_session_keyed_by_the_pr() {
     assert!(reqs[0].prompt.contains("`gh pr view 11 --comments`") && reqs[0].prompt.contains("`gh pr diff 11`"));
     assert!(state.starting.contains(&pr_key(11)));
     assert!(state.marked.is_empty());
-    assert_eq!((state.tab, state.tabs.sessions.selected), (Tab::Sessions, Some(pr_key(11))));
+    assert_eq!((state.tab, state.tabs.sessions.selected), (Tab::Sessions, Some(RowKey::Session(pr_key(11)))));
     assert_eq!(toast(&state), "Starting PR #11…");
 }
 
@@ -223,9 +223,9 @@ fn o_on_a_pr_session_row_opens_the_pr_not_the_issue() {
     state.sessions.insert(pr_key(7), pr_session(7, SessionState::Running));
     state.sessions.insert(issue_key(7), session(7, SessionState::Running));
     press(&mut state, key('3'));
-    state.tabs.sessions.selected = Some(pr_key(7));
+    state.tabs.sessions.selected = Some(RowKey::Session(pr_key(7)));
     assert_eq!(opens(&press(&mut state, key('o'))), [GithubRef::Pr(PrNumber(7))]);
-    state.tabs.sessions.selected = Some(issue_key(7));
+    state.tabs.sessions.selected = Some(RowKey::Session(issue_key(7)));
     assert_eq!(opens(&press(&mut state, key('o'))), [GithubRef::Issue(IssueNumber(7))]);
 }
 
@@ -234,7 +234,7 @@ fn a_x_t_and_d_act_on_a_pr_session() {
     let (mut state, _) = app();
     state.sessions.insert(pr_key(11), pr_session(11, SessionState::Running));
     press(&mut state, key('3'));
-    state.tabs.sessions.selected = Some(pr_key(11));
+    state.tabs.sessions.selected = Some(RowKey::Session(pr_key(11)));
 
     assert!(
         matches!(press(&mut state, key('a')).as_slice(), [Cmd::Attach { key: k, to: AttachTo::Claude }] if *k == pr_key(11))
@@ -274,7 +274,7 @@ fn a_merged_pr_session_is_removable_with_the_merged_head() {
     own.branch = BranchName::parse("other").expect("branch");
     state.sessions.insert(pr_key(11), own);
     press(&mut state, key('3'));
-    state.tabs.sessions.selected = Some(pr_key(11));
+    state.tabs.sessions.selected = Some(RowKey::Session(pr_key(11)));
     press(&mut state, key('D'));
     let cmds = press(&mut state, key('D'));
     assert!(matches!(

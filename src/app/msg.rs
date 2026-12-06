@@ -8,7 +8,8 @@ use crate::merge::job::MergeRun;
 use crate::session::error::{AttachError, SessionError};
 use crate::session::request::{Launch, StartRequest};
 use crate::session::{
-    AttachTo, CleanReport, Diff, RemoveOutcome, RemoveTarget, SessionState, Sessions, StartOutcome, Works,
+    ArchiveId, Archives, AttachTo, CleanReport, Diff, RemoveOutcome, RemoveTarget, Session, SessionState, Sessions,
+    StartOutcome, Works,
 };
 use crate::transcript::Transcript;
 use crossterm::event::{KeyEvent, MouseEvent};
@@ -55,6 +56,12 @@ pub enum Msg {
         result: Result<RemoveOutcome, SessionError>,
     },
     Cleaned(CleanReport),
+    Restored {
+        id: ArchiveId,
+        result: Result<Session, SessionError>,
+    },
+    /// The archives that the start deleted for their age.
+    ArchivesPruned(Result<Vec<ArchiveId>, SessionError>),
     Attached {
         key: SessionKey,
         to: AttachTo,
@@ -100,6 +107,7 @@ pub struct Observation {
     pub transcripts: BTreeMap<SessionKey, Transcript>,
     /// Only sessions whose git reads worked.
     pub work: Works,
+    pub archives: Archives,
 }
 
 /// Work for the shell.
@@ -154,8 +162,8 @@ pub enum WriteJob {
     Start(StartRequest, Launch),
     Stop(SessionKey),
     Resume(SessionKey, Launch),
-    /// Close the window, then remove the worktree and branch, unless they hold
-    /// work that is not saved.
+    /// Close the window, then remove the worktree and branch. Work that no
+    /// remote has goes to an archive first.
     Remove(RemoveTarget),
     RemoveAfterMerge {
         pr: PrNumber,
@@ -164,6 +172,10 @@ pub enum WriteJob {
         target: RemoveTarget,
     },
     Clean(Vec<RemoveTarget>),
+    /// Bring an archived session back.
+    Restore(ArchiveId),
+    /// Delete the archives older than this many days.
+    PruneArchives(u32),
     /// Save the changed settings to the config file, in one write.
     SaveConfig {
         settings: Vec<Setting>,

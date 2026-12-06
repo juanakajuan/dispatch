@@ -9,7 +9,7 @@ use super::merge::{Armed, merge_key, merge_target};
 use super::message::open_message;
 use super::msg::Cmd;
 use super::open::open_key;
-use super::remove::{clean_key, has_merged_sessions, removable, remove_key};
+use super::remove::{clean_key, has_merged_sessions, removable, remove_key, restorable, restore_key};
 use super::sessions::{attach_key, can_start, s_goes_to_session, shell_key, start_key, stop_key};
 use super::summary::{has_transcript_summary, summary_key};
 use super::{Focus, OpenWith, State};
@@ -35,6 +35,7 @@ pub enum Action {
     Stop,
     Remove,
     Clean,
+    Restore,
     Open,
     Merge,
     Refresh,
@@ -93,6 +94,8 @@ pub enum When {
     HasDiff,
     /// The session exited, or its PR is merged.
     Removable,
+    /// The selection is an archived session.
+    Restorable,
     HasMergedSessions,
     /// The selection has an open or draft PR.
     Mergeable,
@@ -265,6 +268,13 @@ pub static BINDINGS: &[Binding] = &[
         bar: &[bar("clean merged", When::HasMergedSessions)],
     },
     Binding {
+        keys: &[Key::Char('u')],
+        action: Action::Restore,
+        group: KeyGroup::Sessions,
+        desc: "restore an archived session",
+        bar: &[bar("restore", When::Restorable)],
+    },
+    Binding {
         keys: &[Key::Char('m')],
         action: Action::Merge,
         group: KeyGroup::PullRequests,
@@ -409,6 +419,7 @@ pub(super) fn key_bar(state: &State) -> Vec<Hint> {
         When::HasSession => current.is_some(),
         When::HasDiff => has_diff,
         When::Removable => removable(state),
+        When::Restorable => restorable(state),
         When::HasMergedSessions => state.tab == Tab::Sessions && has_merged_sessions(state),
         When::Mergeable => merge_target(state).is_ok(),
         When::OpenWith(with) => has_row && state.context.open_with == with,
@@ -454,6 +465,7 @@ pub(super) fn act(state: &mut State, action: Action, armed: Option<&Armed>) -> V
         Action::Stop => return stop_key(state),
         Action::Remove => return remove_key(state, armed),
         Action::Clean => return clean_key(state, armed),
+        Action::Restore => return restore_key(state),
         Action::Open => return open_key(state),
         Action::Merge => return merge_key(state, armed),
         Action::Refresh => {

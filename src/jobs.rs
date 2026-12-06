@@ -48,12 +48,13 @@ fn read(ws: &Workspace, tx: &Sender<Msg>, transcripts: &Mutex<transcript::Reader
             Msg::Prs { result, at: Instant::now() }
         }
         ReadJob::FetchViewer => Msg::Viewer(github::viewer_login(ws.repo_root())),
-        ReadJob::ObserveSessions => Msg::Observed(ws.observe().map(|sessions| {
+        ReadJob::ObserveSessions => Msg::Observed(ws.observe().and_then(|sessions| {
+            let archives = ws.archives()?;
             let mut reader = transcripts.lock().unwrap_or_else(PoisonError::into_inner);
             let transcripts = reader
                 .read(sessions.values().filter(|s| s.harness.has_transcript()).map(|s| (s.key, s.worktree.as_path())));
             let work = ws.work(&sessions);
-            Observation { sessions, transcripts, work }
+            Ok(Observation { sessions, transcripts, work, archives })
         })),
         ReadJob::Open(target) => Msg::Opened { target, result: github::open_in_browser(ws.repo_root(), target) },
         ReadJob::Diff(key) => Msg::Diff { key, result: ws.diff(key) },
@@ -74,6 +75,8 @@ fn spawn_writer(ws: Workspace, tx: Sender<Msg>) -> Sender<WriteJob> {
                     Msg::RemovedAfterMerge { pr, method, key: target.key, session, result: ws.stop_and_remove(&target) }
                 }
                 WriteJob::Clean(targets) => Msg::Cleaned(ws.clean(&targets)),
+                WriteJob::Restore(id) => Msg::Restored { id, result: ws.restore(id) },
+                WriteJob::PruneArchives(days) => Msg::ArchivesPruned(ws.prune_archives(days)),
                 WriteJob::Resume(key, launch) => Msg::Resumed { key, result: ws.resume(key, &launch) },
                 WriteJob::SaveConfig { settings, config } => Msg::Saved(config::settings::save(&settings, &config)),
                 WriteJob::Send { key, kind, text } => Msg::Sent { key, kind, result: ws.send(key, &text) },
