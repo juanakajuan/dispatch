@@ -210,12 +210,12 @@ fn a_scrolled_out_keybinds_entry_has_no_target() {
 
 #[test]
 fn the_summary_shows_all_of_what_claude_said_wrapped_and_scrolled() {
-    use crate::transcript::{Summary, SummaryKind, Transcript};
+    use crate::transcript::{Summary, SummaryKind};
     let mut state = full_state();
     let long = "word ".repeat(40);
     let text = format!("Fixed the retry queue.\n\n{long}\nEnd of the recap.");
     let said = Summary { kind: SummaryKind::Recap, text };
-    state.transcripts.insert(issue_key(3), Transcript { said: Some(said), active_at: jiff::Timestamp::UNIX_EPOCH });
+    state.transcripts.insert(issue_key(3), crate::testutil::transcript(Some(said), jiff::Timestamp::UNIX_EPOCH));
     send(&mut state, KeyCode::Char('3'));
     send(&mut state, KeyCode::Char('i'));
     let screen = draw_into(&mut state, 60, 40);
