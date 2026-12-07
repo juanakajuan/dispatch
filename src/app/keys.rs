@@ -373,7 +373,7 @@ pub fn footer_hints(state: &State) -> Vec<Hint> {
             vec![hint(start, "start"), hint(tab, "go to next field"), hint(esc, "cancel")]
         }
         Focus::Batch(_) => {
-            vec![hint(Key::Ctrl('s'), "start"), hint(Key::Char(' '), "change mode"), hint(esc, "cancel")]
+            vec![hint(enter, "start"), hint(Key::Char(' '), "change mode"), hint(esc, "cancel")]
         }
         Focus::Settings(menu) if menu.edit.is_some() => vec![hint(enter, "save"), hint(esc, "cancel")],
         Focus::Settings(menu) if menu.at.is_typed() => {
