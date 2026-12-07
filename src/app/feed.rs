@@ -116,13 +116,18 @@ pub(super) fn refresh_github(state: &mut State, cmds: &mut Vec<Cmd>) {
     cmds.extend(state.prs.poll.request(ReadJob::FetchPrs));
 }
 
-pub(super) fn observed(state: &mut State, result: Result<Observation, SessionError>) -> Vec<Cmd> {
+pub(super) fn observed(state: &mut State, result: Result<Observation, SessionError>, at: Instant) -> Vec<Cmd> {
     state.observe.done();
     match result {
         Ok(Observation { sessions, transcripts, work, archives }) => {
             if state.sessions.iter().any(|(n, s)| went_idle(s.state, sessions.get(n).map(|s| s.state))) {
                 state.due.github_soon = true;
             }
+            state.waiting_since = sessions
+                .iter()
+                .filter(|(_, s)| s.state == SessionState::NeedsYou)
+                .map(|(key, _)| (*key, state.waiting_since.get(key).copied().unwrap_or(at)))
+                .collect();
             state.sessions = sessions;
             state.transcripts = transcripts;
             state.work = work;

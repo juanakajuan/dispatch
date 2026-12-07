@@ -32,6 +32,7 @@ use text::span;
 
 pub fn draw(frame: &mut Frame, state: &State) -> HitMap {
     let now = jiff::Timestamp::now();
+    let clock = std::time::Instant::now();
     let full = frame.area();
     let icons = state.config.icons.icons();
     frame.buffer_mut().set_style(full, palette::PLAIN);
@@ -56,7 +57,7 @@ pub fn draw(frame: &mut Frame, state: &State) -> HitMap {
     .areas(screen);
     let mut hits = HitMap::default();
     draw_header(frame, header, state, icons, &mut hits);
-    draw_rows(frame, body, state, now, icons, &mut hits);
+    draw_rows(frame, body, state, now, clock, icons, &mut hits);
     let text = Text::from(rows.into_iter().map(Line::from).collect::<Vec<_>>()).style(style);
     frame.render_widget(Paragraph::new(text), msg);
     let rule = || Paragraph::new(span("─".repeat(usize::from(screen.width)), palette::DIM));

@@ -109,12 +109,15 @@ impl World {
         match self.reads.remove(i) {
             ReadJob::FetchPrs => Msg::Prs { result: Ok(self.prs.clone()), at },
             ReadJob::FetchIssues => Msg::Issues { result: Ok(issues()), at },
-            ReadJob::ObserveSessions => Msg::Observed(Ok(Observation {
-                sessions: self.sessions.clone(),
-                transcripts: BTreeMap::new(),
-                work: crate::session::Works::new(),
-                archives: crate::session::Archives::new(),
-            })),
+            ReadJob::ObserveSessions => Msg::Observed {
+                result: Ok(Observation {
+                    sessions: self.sessions.clone(),
+                    transcripts: BTreeMap::new(),
+                    work: crate::session::Works::new(),
+                    archives: crate::session::Archives::new(),
+                }),
+                at,
+            },
             ReadJob::FetchViewer => Msg::Viewer(Ok("viewer".to_string())),
             job @ (ReadJob::Open(_) | ReadJob::FetchPageUrl(_) | ReadJob::Diff(_)) => {
                 panic!("the explorer presses no key that sends {job:?}; model it before adding that key")

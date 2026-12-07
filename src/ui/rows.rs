@@ -1,7 +1,7 @@
 use super::markdown;
 use super::palette;
 use super::scrollbar::draw_scrollbar;
-use super::text::{age, fit_spans, span, spans_width};
+use super::text::{age, fit_spans, since, span, spans_width};
 use crate::app::feed::LastFetch;
 use crate::app::list::{Group, IssueGroup, PrGroup, RowKey, SessionGroup, Tab};
 use crate::app::mouse::{HitMap, HitTarget};
@@ -15,6 +15,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
+use std::time::Instant;
 
 pub(super) fn checks_span(checks: Checks, icons: &Icons) -> Span<'static> {
     match checks {
@@ -193,8 +194,21 @@ fn subject_of(state: &State, key: SessionKey) -> Option<Subject<'_>> {
     }
 }
 
+/// A session that waits for you, and is not merged, starts its summary with
+/// how long it has waited.
+fn with_wait(state: &State, key: SessionKey, clock: Instant, summary: Vec<Span<'static>>) -> Vec<Span<'static>> {
+    let needs_you = state.sessions.get(&key).is_some_and(|s| s.state == SessionState::NeedsYou);
+    let at = state.waiting_since.get(&key).filter(|_| needs_you && !app::list::session_merged(state, key));
+    let Some(at) = at else { return summary };
+    let mut spans =
+        vec![span(format!("needs you {}", since(*at, clock)), palette::NEEDS_YOU), span(" · ", palette::DIM)];
+    spans.extend(summary);
+    spans
+}
+
 /// Glyph, name, summary, work, age. One line per row.
-pub(super) fn row_parts(state: &State, key: RowKey, now: jiff::Timestamp, icons: &Icons) -> RowParts {
+pub(super) fn row_parts(state: &State, key: RowKey, now: jiff::Timestamp, clock: Instant, icons: &Icons) -> RowParts {
+    let waited = |n: SessionKey, summary| with_wait(state, n, clock, summary);
     let session_glyph = |n: SessionKey| match (state.sessions.get(&n).map(|s| s.state), state.starting.contains(&n)) {
         _ if app::list::session_merged(state, n) => Some(span(icons.pr_merged, palette::MERGED)),
         (Some(SessionState::Running), _) => Some(span(icons.running, palette::RUNNING)),
@@ -236,7 +250,7 @@ pub(super) fn row_parts(state: &State, key: RowKey, now: jiff::Timestamp, icons:
             RowParts::new(
                 glyph,
                 Name::numbered(n, i.url.as_ref(), markdown::title(&i.title, Style::default())),
-                summary,
+                waited(n.into(), summary),
                 age(i.updated_at, now),
             )
         }
@@ -285,7 +299,7 @@ pub(super) fn row_parts(state: &State, key: RowKey, now: jiff::Timestamp, icons:
                 .unwrap_or_else(|| vec![span("creating worktree…", palette::STARTING)]);
             let age = state.transcripts.get(&n).map(|t| age(t.active_at, now)).unwrap_or_default();
             let work = state.work.get(&n).map(|w| work_spans(*w, icons)).unwrap_or_default();
-            RowParts { work, ..RowParts::new(glyph, name, summary, age) }
+            RowParts { work, ..RowParts::new(glyph, name, waited(n, summary), age) }
         }
         RowKey::Archive(id) => archive_parts(state, id, now, icons),
     }
@@ -315,6 +329,7 @@ pub(super) fn draw_rows(
     area: Rect,
     state: &State,
     now: jiff::Timestamp,
+    clock: Instant,
     icons: &Icons,
     hits: &mut HitMap,
 ) {
@@ -325,7 +340,7 @@ pub(super) fn draw_rows(
     }
     let selected = app::list::selected_row(state);
     let age_w = 5;
-    let parts: Vec<_> = rows.iter().map(|key| row_parts(state, *key, now, icons)).collect();
+    let parts: Vec<_> = rows.iter().map(|key| row_parts(state, *key, now, clock, icons)).collect();
     let work_w = parts.iter().map(|p| spans_width(&p.work)).max().unwrap_or(0);
     let work_gap = usize::from(work_w > 0);
     let avail = usize::from(area.width).saturating_sub(age_w + 6 + work_w + work_gap);

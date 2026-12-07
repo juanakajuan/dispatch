@@ -117,7 +117,7 @@ In the dialog: Tab and Shift-Tab change the field, Left and Right change the mod
 
 Mouse: every action works with a click. A click selects a row or a tab, and a double-click acts like Enter on the row. A click on a key bar entry, the `S sort` footer, or the filter prompt presses that key. In the start dialog, click a field to focus it, a mode to pick it, a text input to place the cursor, and `Start` or `Cancel`. In the settings menu, click a row to select it and click it again to change it. `esc ✕` closes a menu. In the keys menu (`?`), click an entry to close it and run that binding, which reaches settings, refresh and the rest. The wheel moves the selection and scrolls the menus. Keyboard bindings are unchanged.
 
-A session that waits for you shows `needs you`. This needs the hooks that dispatch adds (see `detect_waiting`).
+A session that waits for you shows `needs you`, with how long it has waited, for example `needs you 14m`. The time counts up each second. dispatch keeps it in memory only: when you restart dispatch, the wait starts again from the moment dispatch first sees the session. This needs the hooks that dispatch adds (see `detect_waiting`).
 
 ### Behind the default branch
 
@@ -156,9 +156,9 @@ To keep filters that you use often, add them to `saved_filters` in the config fi
 
 Each tab opens in the `attention` order. Items that need you come first:
 
-- **Issues.** Issues whose session shows `needs you`, then issues with a running session, then all other issues. In each group, the newest issue comes first.
+- **Issues.** Issues whose session shows `needs you`, then issues with a running session, then all other issues. In the `needs you` group, the issue that has waited longest comes first. In the other groups, the newest issue comes first.
 - **Pull requests.** Open PRs with failing checks or a merge conflict, then other open PRs, then drafts, then merged PRs, then closed PRs. In each group, the newest PR comes first.
-- **Sessions.** Sessions that show `needs you`, then running sessions, then exited sessions, then merged sessions. In each group, the lowest issue number comes first, so `#9` comes before `#10`.
+- **Sessions.** Sessions that show `needs you`, then running sessions, then exited sessions, then merged sessions. In the `needs you` group, the session that has waited longest comes first. In the other groups, the lowest issue number comes first, so `#9` comes before `#10`.
 
 A session that is starting counts as running.
 

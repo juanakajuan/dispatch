@@ -276,7 +276,9 @@ pub(super) fn sorted_rows(state: &State) -> Vec<RowKey> {
                     query.matches(&text, &facets(state, RowKey::Issue(i.number)))
                 })
                 .collect();
-            sort::issues(&mut rows, state.tabs.issues.sort, issue_activity);
+            sort::issues(&mut rows, state.tabs.issues.sort, issue_activity, |n| {
+                state.waiting_since.get(&n.into()).copied()
+            });
             rows.into_iter().map(|i| RowKey::Issue(i.number)).collect()
         }
         Tab::Prs => {
@@ -307,7 +309,12 @@ pub(super) fn sorted_rows(state: &State) -> Vec<RowKey> {
                         .matches(&[&key.to_string(), title, branch, checked_out], &facets(state, RowKey::Session(*key)))
                 })
                 .collect();
-            sort::sessions(&mut rows, state.tabs.sessions.sort, |key| activity(state, key));
+            sort::sessions(
+                &mut rows,
+                state.tabs.sessions.sort,
+                |key| activity(state, key),
+                |key| state.waiting_since.get(&key).copied(),
+            );
             let mut archives: Vec<ArchiveId> = state
                 .archives
                 .values()
