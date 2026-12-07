@@ -157,7 +157,7 @@ fn a_single_start_of_a_marked_issue_clears_its_mark() {
     let (mut state, _) = app();
     press(&mut state, key(' '));
     let issue = state.issues.items[0].clone();
-    state.focus = Focus::Dialog(Box::new(open_dialog(&issue)));
+    state.focus = Focus::Dialog(Box::new(open_dialog(&issue, Vec::new())));
     let cmds = press(&mut state, ctrl('s'));
     assert_eq!(starts(&cmds).len(), 1);
     assert!(state.marked.is_empty());

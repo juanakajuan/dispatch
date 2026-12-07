@@ -66,6 +66,7 @@ pub(super) fn full_state() -> State {
             worktree: WorktreePath::planned(PathBuf::from("/w/orbit-3")),
             harness: crate::config::Harness::Claude,
             mode: crate::domain::Mode::Implement,
+            model: None,
             state: SessionState::NeedsYou,
         },
     );

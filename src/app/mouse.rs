@@ -56,6 +56,9 @@ pub enum HitTarget {
     Field(DialogField),
     /// Start dialog: select this mode (each radio option) and focus Mode.
     Mode(Mode),
+    /// Start dialog: select the model at this index of `model_choices` (0 is
+    /// `default`) and focus Model.
+    Model(usize),
     /// Start dialog text input. `top`/`left` are the textarea scroll offset at
     /// draw time, so a click at (x, y) in the rect puts the cursor at
     /// `(top + y - rect.y, left + x - rect.x)`.
@@ -126,11 +129,13 @@ fn click(state: &mut State, column: u16, row: u16, now: Instant) -> Vec<Cmd> {
             }
         }
         HitTarget::Tab(_) | HitTarget::Row(_) => {}
-        HitTarget::Field(_) | HitTarget::Mode(_) | HitTarget::Text { .. } => match &mut state.focus {
-            Focus::Dialog(dialog) => click_dialog(dialog, target, (column - rect.x, row - rect.y)),
-            Focus::Batch(batch) => click_batch(batch, target),
-            _ => {}
-        },
+        HitTarget::Field(_) | HitTarget::Mode(_) | HitTarget::Model(_) | HitTarget::Text { .. } => {
+            match &mut state.focus {
+                Focus::Dialog(dialog) => click_dialog(dialog, target, (column - rect.x, row - rect.y)),
+                Focus::Batch(batch) => click_batch(batch, target),
+                _ => {}
+            }
+        }
         HitTarget::Setting(setting) => return click_setting(state, setting),
         HitTarget::Scrollbar(bar) => return scrollbar::press(state, rect, bar, row),
         HitTarget::Binding(action) => match state.focus {

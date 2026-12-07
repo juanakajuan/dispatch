@@ -50,6 +50,7 @@ fn req() -> StartRequest {
         key: issue_key(142),
         branch: br("fix/142-x"),
         mode: Mode::Implement,
+        model: None,
         prompt: "p".to_string(),
         from: StartFrom::Base,
     }

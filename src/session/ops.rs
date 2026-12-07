@@ -18,15 +18,13 @@ use std::num::NonZeroU32;
 struct World<W> {
     root: std::path::PathBuf,
     worktrees: Vec<git::Worktree>,
-    markers: markers::Markers,
-    harnesses: markers::Harnesses,
-    modes: markers::Modes,
+    marked: markers::Marked,
     windows: Vec<Observed<W>>,
 }
 
 impl<W: Clone> World<W> {
     fn join(&self) -> Joined<W> {
-        join(&self.root, &self.worktrees, &self.markers, &self.harnesses, &self.modes, &self.windows)
+        join(&self.root, &self.worktrees, &self.marked, &self.windows)
     }
 }
 
@@ -34,14 +32,7 @@ fn read_world<M: Mux>(ws: &Workspace, mux: &M) -> Result<World<M::Window>, Sessi
     let windows = mux.list(ws.repo())?;
     let worktrees = git::list_worktrees(&ws.repo_root).map_err(SessionError::Git)?;
     let marked = markers::list_markers(&ws.repo_root).map_err(SessionError::Git)?;
-    Ok(World {
-        root: ws.repo_root.clone(),
-        worktrees,
-        markers: marked.sessions,
-        harnesses: marked.harnesses,
-        modes: marked.modes,
-        windows,
-    })
+    Ok(World { root: ws.repo_root.clone(), worktrees, marked, windows })
 }
 
 /// A fresh observation of one key, so a stale row can not aim at a window
@@ -61,7 +52,7 @@ fn observe_for_start<M: Mux>(ws: &Workspace, mux: &M, req: &StartRequest) -> Res
     Ok(StartObservation {
         sessions: sessions(&world.join()),
         worktrees: world.worktrees,
-        markers: world.markers,
+        markers: world.marked.sessions,
         target_dir: if worktree_dir_for(&ws.repo_root, req.key).exists() { TargetDir::Taken } else { TargetDir::Free },
         branch: if git::branch_exists(&ws.repo_root, &req.branch).map_err(SessionError::Git)? {
             LocalBranch::Exists
@@ -121,10 +112,11 @@ fn run_steps<M: Mux>(
                 }
                 mux.add_worktree(ws.repo(), &dir, &branch, from.as_ref(), key)?;
             }
-            Step::Mark { branch, key, harness, mode } => {
+            Step::Mark { branch, key, harness, mode, model } => {
                 markers::set_marker(&ws.repo_root, &branch, key).map_err(SessionError::Git)?;
                 markers::set_harness(&ws.repo_root, &branch, harness).map_err(SessionError::Git)?;
                 markers::set_mode(&ws.repo_root, &branch, mode).map_err(SessionError::Git)?;
+                markers::set_model(&ws.repo_root, &branch, model.as_ref()).map_err(SessionError::Git)?;
             }
             Step::OpenWindow { dir, argv } => mux.open(ws.repo(), &dir, key, &argv)?,
         }
@@ -155,7 +147,14 @@ pub(super) fn resume<M: Mux>(
     let Some(row) = row(ws, mux, key)? else {
         return Err(SessionError::NoSession(key));
     };
-    let argv = start_argv::resume_argv(&launch.command, launch.harness, hooks(mux, launch), row.mode, prompt);
+    let argv = start_argv::resume_argv(
+        &launch.command,
+        launch.harness,
+        hooks(mux, launch),
+        row.mode,
+        row.model.as_ref(),
+        prompt,
+    );
     match &row.window {
         Some((_, liveness)) if liveness.is_live() => Ok(()),
         Some((window, _)) => Ok(mux.relaunch(ws.repo(), window, &row.worktree, key, &argv)?),
@@ -204,6 +203,7 @@ fn remove_one<M: Mux>(
             branch: row.branch.clone(),
             harness: row.harness,
             mode: row.mode,
+            model: row.model.clone(),
             unpushed,
             uncommitted,
         }),
@@ -285,6 +285,7 @@ pub(super) fn restore<M: Mux>(ws: &Workspace, mux: &M, id: ArchiveId) -> Result<
     markers::set_marker(&ws.repo_root, &archive.branch, id.key).map_err(git_err)?;
     markers::set_harness(&ws.repo_root, &archive.branch, archive.harness).map_err(git_err)?;
     markers::set_mode(&ws.repo_root, &archive.branch, archive.mode).map_err(git_err)?;
+    markers::set_model(&ws.repo_root, &archive.branch, archive.model.as_ref()).map_err(git_err)?;
     mux.add_worktree(ws.repo(), &dir, &archive.branch, None, id.key)?;
     if archive.uncommitted > 0 {
         archive::restore_files(&dir, id).map_err(git_err)?;

@@ -1,5 +1,5 @@
 use crate::config::{AgentCommand, Config, Harness};
-use crate::domain::{BranchName, Issue, Mode, PullRequest, RepoSlug, SessionKey};
+use crate::domain::{BranchName, Issue, Mode, ModelName, PullRequest, RepoSlug, SessionKey};
 
 /// What the start dialog hands over after validation.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -7,6 +7,8 @@ pub struct StartRequest {
     pub key: SessionKey,
     pub branch: BranchName,
     pub mode: Mode,
+    /// `None` runs the harness's default model and adds no flag.
+    pub model: Option<ModelName>,
     pub prompt: String,
     pub from: StartFrom,
 }

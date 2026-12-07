@@ -4,7 +4,7 @@ use super::msg::Cmd;
 use super::sessions::{begin_start, goto_session};
 use super::toast;
 use super::{Focus, State};
-use crate::domain::{BranchName, Issue, Mode, PullRequest, SessionKey};
+use crate::domain::{BranchName, Issue, Mode, ModelName, PullRequest, SessionKey};
 use crate::session::request::{StartFrom, StartRequest};
 use crate::session::request::{prompt_for_pr, start_defaults};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -17,6 +17,11 @@ pub struct StartDialog {
     pub title: String,
     pub branch: tui_textarea::TextArea<'static>,
     pub mode: Mode,
+    /// What the Model row offers after `default`: the configured harness's
+    /// list. A fixed list, so a typo can not fail the start.
+    pub models: Vec<ModelName>,
+    /// `None` is `default`: the harness's own model, with no flag.
+    pub model: Option<ModelName>,
     pub prompt: tui_textarea::TextArea<'static>,
     pub field: DialogField,
     /// Inline validation error (bad branch name). The dialog stays open.
@@ -27,18 +32,45 @@ pub struct StartDialog {
 pub enum DialogField {
     Branch,
     Mode,
+    Model,
     Prompt,
 }
 
-pub(super) const FIELDS: [DialogField; 3] = [DialogField::Branch, DialogField::Mode, DialogField::Prompt];
+pub(super) const FIELDS: [DialogField; 4] =
+    [DialogField::Branch, DialogField::Mode, DialogField::Model, DialogField::Prompt];
 
 impl StartDialog {
     pub fn branch_editable(&self) -> bool {
         self.from == StartFrom::Base
     }
+
+    /// The Model row, in order: `None` (`default`), then each model.
+    pub fn model_choices(&self) -> impl Iterator<Item = Option<&ModelName>> {
+        std::iter::once(None).chain(self.models.iter().map(Some))
+    }
+
+    /// Moves the model `by` places along the row, wrapping at each end.
+    fn step_model(&mut self, by: usize) {
+        let count = self.models.len() + 1;
+        let at = self.model_choices().position(|m| m == self.model.as_ref()).unwrap_or(0);
+        self.pick_model((at + by) % count);
+    }
+
+    /// Picks the choice at `index` of `model_choices`. Out of range picks `default`.
+    fn pick_model(&mut self, index: usize) {
+        self.model = index.checked_sub(1).and_then(|i| self.models.get(i)).cloned();
+    }
 }
 
-fn dialog(key: SessionKey, from: StartFrom, title: &str, branch: &BranchName, mode: Mode, prompt: &str) -> StartDialog {
+fn dialog(
+    key: SessionKey,
+    from: StartFrom,
+    title: &str,
+    branch: &BranchName,
+    mode: Mode,
+    models: Vec<ModelName>,
+    prompt: &str,
+) -> StartDialog {
     let mut field = tui_textarea::TextArea::new(vec![branch.as_str().to_string()]);
     field.move_cursor(tui_textarea::CursorMove::End);
     StartDialog {
@@ -47,20 +79,28 @@ fn dialog(key: SessionKey, from: StartFrom, title: &str, branch: &BranchName, mo
         title: title.to_string(),
         branch: field,
         mode,
+        models,
+        model: None,
         prompt: tui_textarea::TextArea::new(prompt.split('\n').map(str::to_string).collect()),
         field: DialogField::Branch,
         error: None,
     }
 }
 
-pub(super) fn open_dialog(issue: &Issue) -> StartDialog {
-    let defaults = start_defaults(issue);
-    dialog(issue.number.into(), StartFrom::Base, &issue.title, &defaults.branch, defaults.mode, &defaults.prompt)
+/// The dialog for an issue. `models` is the Model row after `default`.
+pub(super) fn open_dialog(issue: &Issue, models: Vec<ModelName>) -> StartDialog {
+    let d = start_defaults(issue);
+    dialog(issue.number.into(), StartFrom::Base, &issue.title, &d.branch, d.mode, models, &d.prompt)
 }
 
 /// The dialog for a PR: `branch` and `from` come from the PR's head.
-pub(super) fn open_pr_dialog(pr: &PullRequest, branch: &BranchName, from: StartFrom) -> StartDialog {
-    dialog(pr.number.into(), from, &pr.title, branch, Mode::Implement, &prompt_for_pr(pr))
+pub(super) fn open_pr_dialog(
+    pr: &PullRequest,
+    branch: &BranchName,
+    from: StartFrom,
+    models: Vec<ModelName>,
+) -> StartDialog {
+    dialog(pr.number.into(), from, &pr.title, branch, Mode::Implement, models, &prompt_for_pr(pr))
 }
 
 pub(super) fn dialog_key(state: &mut State, ev: &KeyEvent) -> Vec<Cmd> {
@@ -88,6 +128,10 @@ pub(super) fn dialog_key(state: &mut State, ev: &KeyEvent) -> Vec<Cmd> {
                 Mode::PlanFirst => Mode::Implement,
                 Mode::Implement => Mode::PlanFirst,
             };
+        }
+        Some(Key::Code(KeyCode::Right) | Key::Char(' ')) if dialog.field == DialogField::Model => dialog.step_model(1),
+        Some(Key::Code(KeyCode::Left)) if dialog.field == DialogField::Model => {
+            dialog.step_model(dialog.models.len());
         }
         _ if on_text => {
             let target = if dialog.field == DialogField::Branch { &mut dialog.branch } else { &mut dialog.prompt };
@@ -120,7 +164,14 @@ pub(super) fn confirm_dialog(state: &mut State) -> Vec<Cmd> {
         dialog.field = DialogField::Prompt;
         return Vec::new();
     }
-    let req = StartRequest { key: dialog.key, branch, mode: dialog.mode, prompt, from: dialog.from.clone() };
+    let req = StartRequest {
+        key: dialog.key,
+        branch,
+        mode: dialog.mode,
+        model: dialog.model.clone(),
+        prompt,
+        from: dialog.from.clone(),
+    };
     let n = req.key;
     let busy = if state.sessions.contains_key(&n) {
         Some(format!("{n} already has a session."))
@@ -149,6 +200,10 @@ pub(super) fn click_dialog(dialog: &mut StartDialog, target: HitTarget, at: (u16
         HitTarget::Mode(mode) => {
             dialog.mode = mode;
             dialog.field = DialogField::Mode;
+        }
+        HitTarget::Model(index) => {
+            dialog.pick_model(index);
+            dialog.field = DialogField::Model;
         }
         HitTarget::Text { field, top, left } => {
             dialog.field = field;

@@ -192,7 +192,7 @@ pub(super) fn start_fix(state: &mut State, req: StartRequest) -> Vec<Cmd> {
     let n = req.key;
     state.starting.insert(n);
     goto_session(state, n);
-    vec![Cmd::Job(Job::Write(WriteJob::Start(req, Launch::from_config(&state.config))))]
+    vec![Cmd::Job(Job::Write(WriteJob::Start(Box::new(req), Launch::from_config(&state.config))))]
 }
 
 pub(super) fn fix_request(
@@ -207,7 +207,7 @@ pub(super) fn fix_request(
         StartFrom::Fork { repo, .. } => plan::fork_fix_session_prompt(n, repo, base, problem, method),
         StartFrom::Base | StartFrom::Origin => plan::fix_session_prompt(n, base, problem, method),
     };
-    Ok(StartRequest { key, branch, mode: Mode::Implement, prompt, from })
+    Ok(StartRequest { key, branch, mode: Mode::Implement, model: None, prompt, from })
 }
 
 /// The branch a session on the PR's head uses, and where that branch starts.

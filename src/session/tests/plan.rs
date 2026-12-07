@@ -49,9 +49,7 @@ impl World {
             sessions: sessions(&join(
                 &layout().repo_root,
                 &self.worktrees,
-                &self.markers,
-                &markers::Harnesses::new(),
-                &markers::Modes::new(),
+                &markers::Marked { sessions: self.markers.clone(), ..markers::Marked::default() },
                 &self.windows,
             )),
             worktrees: self.worktrees.clone(),
@@ -109,7 +107,7 @@ fn origin(remote_ref: &str) -> OriginRef {
 }
 
 fn mark(branch: &str) -> Step {
-    Step::Mark { branch: br(branch), key: issue_key(142), harness: Harness::Claude, mode: Mode::Implement }
+    Step::Mark { branch: br(branch), key: issue_key(142), harness: Harness::Claude, mode: Mode::Implement, model: None }
 }
 
 fn steps(plan: Result<StartPlan, StartConflict>) -> Vec<Step> {
@@ -308,7 +306,7 @@ fn pr_step_add(from: Option<&str>) -> Step {
 }
 
 fn pr_mark() -> Step {
-    Step::Mark { branch: br("chore/dep"), key: pr_key(7), harness: Harness::Claude, mode: Mode::Implement }
+    Step::Mark { branch: br("chore/dep"), key: pr_key(7), harness: Harness::Claude, mode: Mode::Implement, model: None }
 }
 
 fn pr_open() -> Step {
@@ -332,7 +330,13 @@ fn plan_for_a_fork_pr_key_fetches_the_fork_branch_and_marks_it_for_the_pr() {
         branch: br("fork/pr-7"),
     };
     let add = Step::AddWorktree { dir: PathBuf::from(PR_TARGET), branch: br("fork/pr-7"), from: None };
-    let mark = Step::Mark { branch: br("fork/pr-7"), key: pr_key(7), harness: Harness::Claude, mode: Mode::Implement };
+    let mark = Step::Mark {
+        branch: br("fork/pr-7"),
+        key: pr_key(7),
+        harness: Harness::Claude,
+        mode: Mode::Implement,
+        model: None,
+    };
     assert_eq!(got, [fetch_fork, add, mark, pr_open()]);
 }
 
@@ -373,10 +377,16 @@ fn plan_marks_and_launches_the_chosen_harness() {
     l.hooks = None;
     let mut r = req();
     r.mode = Mode::PlanFirst;
+    r.model = crate::domain::ModelName::parse("gpt-5.5").ok();
     let got = steps(plan_start(&World::empty().obs(), &r, &l));
-    let mark =
-        Step::Mark { branch: br("fix/142-x"), key: issue_key(142), harness: Harness::Codex, mode: Mode::PlanFirst };
-    assert!(got.contains(&mark), "the mode is marked, so a resume keeps it");
+    let mark = Step::Mark {
+        branch: br("fix/142-x"),
+        key: issue_key(142),
+        harness: Harness::Codex,
+        mode: Mode::PlanFirst,
+        model: r.model.clone(),
+    };
+    assert!(got.contains(&mark), "the mode and model are marked, so a resume keeps them");
     let Some(Step::OpenWindow { argv, .. }) = got.last() else { panic!("no OpenWindow") };
-    assert_eq!(argv, &["codex", "--sandbox", "read-only", "p"]);
+    assert_eq!(argv, &["codex", "--model", "gpt-5.5", "--sandbox", "read-only", "p"]);
 }

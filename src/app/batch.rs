@@ -92,6 +92,7 @@ fn confirm_batch(state: &mut State) -> Vec<Cmd> {
             key: n.into(),
             branch: defaults.branch,
             mode,
+            model: None,
             prompt: defaults.prompt,
             from: StartFrom::Base,
         };

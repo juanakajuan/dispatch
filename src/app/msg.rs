@@ -164,7 +164,8 @@ pub enum ReadJob {
 /// window id.
 #[derive(Debug, PartialEq, Eq)]
 pub enum WriteJob {
-    Start(StartRequest, Launch),
+    /// Boxed: a request is the largest write by far.
+    Start(Box<StartRequest>, Launch),
     Stop(SessionKey),
     /// The prompt, if any, is the first message of the continued conversation.
     Resume(SessionKey, Launch, Option<String>),

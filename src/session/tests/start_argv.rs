@@ -1,16 +1,16 @@
 use crate::config::{AgentCommand, Harness};
-use crate::domain::{BranchName, Mode, RepoSlug, SessionKey};
-use crate::session::StartPreview;
+use crate::domain::{BranchName, Mode, ModelName, RepoSlug, SessionKey};
 use crate::session::herdr::label as herdr_label;
 use crate::session::request::{Launch, StartFrom};
 use crate::session::start_argv::{agent_argv, resume_argv};
+use crate::session::{Ask, StartPreview};
 use crate::testutil::{issue_key, pr_key};
 
 const PROMPT: &str = "say \"hi\" $HOME `x`\nline two;";
 const PLAN_LINE: &str = "Plan first. Do not change any files until I approve the plan.";
 
 fn start(harness: Harness, mode: Mode, hooks: Option<&str>) -> Vec<String> {
-    agent_argv(&AgentCommand::default_for(harness), harness, hooks, mode, PROMPT)
+    agent_argv(&AgentCommand::default_for(harness), harness, hooks, mode, None, PROMPT)
 }
 
 fn words(items: &[&str]) -> Vec<String> {
@@ -71,9 +71,12 @@ fn pi_start_argv_ignores_hooks_ends_options_and_plans_in_the_prompt() {
 #[test]
 fn a_command_override_leads_the_argv() {
     let command = AgentCommand::from_words("my-codex --x").expect("valid");
-    assert_eq!(agent_argv(&command, Harness::Codex, None, Mode::Implement, "p"), words(&["my-codex", "--x", "p"]));
     assert_eq!(
-        resume_argv(&command, Harness::Codex, None, Mode::Implement, None),
+        agent_argv(&command, Harness::Codex, None, Mode::Implement, None, "p"),
+        words(&["my-codex", "--x", "p"])
+    );
+    assert_eq!(
+        resume_argv(&command, Harness::Codex, None, Mode::Implement, None, None),
         words(&["my-codex", "--x", "resume", "--last"])
     );
 }
@@ -81,7 +84,7 @@ fn a_command_override_leads_the_argv() {
 #[test]
 fn resume_argv_per_harness() {
     let resume =
-        |harness, hooks| resume_argv(&AgentCommand::default_for(harness), harness, hooks, Mode::Implement, None);
+        |harness, hooks| resume_argv(&AgentCommand::default_for(harness), harness, hooks, Mode::Implement, None, None);
     assert_eq!(resume(Harness::Claude, None), words(&["claude", "--continue"]));
     assert_eq!(resume(Harness::Claude, Some("{}")), words(&["claude", "--continue", "--settings", "{}"]));
     assert_eq!(resume(Harness::Codex, Some("{}")), words(&["codex", "resume", "--last"]));
@@ -93,7 +96,7 @@ fn resume_argv_per_harness() {
 #[test]
 fn a_plan_first_resume_keeps_the_plan_flag_of_the_start() {
     let resume =
-        |harness, hooks| resume_argv(&AgentCommand::default_for(harness), harness, hooks, Mode::PlanFirst, None);
+        |harness, hooks| resume_argv(&AgentCommand::default_for(harness), harness, hooks, Mode::PlanFirst, None, None);
     assert_eq!(
         resume(Harness::Claude, Some("{}")),
         words(&["claude", "--continue", "--permission-mode", "plan", "--settings", "{}"])
@@ -106,8 +109,9 @@ fn a_plan_first_resume_keeps_the_plan_flag_of_the_start() {
 
 #[test]
 fn a_resume_with_a_prompt_ends_with_it_where_the_start_puts_it() {
-    let resume =
-        |harness, hooks, mode| resume_argv(&AgentCommand::default_for(harness), harness, hooks, mode, Some(PROMPT));
+    let resume = |harness, hooks, mode| {
+        resume_argv(&AgentCommand::default_for(harness), harness, hooks, mode, None, Some(PROMPT))
+    };
     assert_eq!(
         resume(Harness::Claude, Some("{}"), Mode::PlanFirst),
         words(&["claude", "--continue", "--permission-mode", "plan", "--settings", "{}", PROMPT])
@@ -130,7 +134,7 @@ fn a_resume_with_a_prompt_ends_with_it_where_the_start_puts_it() {
 fn preview(mux: &StartPreview, key: SessionKey, branch: &str, from: &StartFrom) -> Vec<String> {
     let launch =
         Launch { detect_waiting: false, harness: Harness::Claude, command: AgentCommand::default_for(Harness::Claude) };
-    let all = mux.commands(key, branch, from, Mode::Implement, "p", &launch);
+    let all = mux.commands(key, branch, from, &Ask { mode: Mode::Implement, model: None, prompt: "p" }, &launch);
     all[..all.len() - 1].iter().map(|argv| argv.join(" ")).collect()
 }
 
@@ -167,4 +171,62 @@ fn the_herdr_preview_and_label_for_a_pr_do_not_collide_with_the_issue() {
              --path .claude/worktrees/pr-7 --label PR #7 --no-focus"]
     );
     assert_eq!((herdr_label(issue_key(7)), herdr_label(pr_key(7))), ("#7".to_string(), "PR #7".to_string()));
+}
+
+#[test]
+fn a_model_goes_first_as_the_model_flag_and_opencode_takes_none() {
+    let opus = ModelName::parse("opus").expect("model");
+    let start =
+        |harness, mode| agent_argv(&AgentCommand::default_for(harness), harness, Some("{}"), mode, Some(&opus), PROMPT);
+    assert_eq!(
+        start(Harness::Claude, Mode::PlanFirst),
+        words(&["claude", "--model", "opus", "--permission-mode", "plan", "--settings", "{}", PROMPT])
+    );
+    assert_eq!(start(Harness::Codex, Mode::Implement), words(&["codex", "--model", "opus", PROMPT]));
+    assert_eq!(
+        start(Harness::Antigravity, Mode::Implement),
+        words(&["agy", "--model", "opus", "--prompt-interactive", PROMPT])
+    );
+    assert_eq!(start(Harness::Pi, Mode::Implement), words(&["pi", "--model", "opus", "--", PROMPT]));
+    assert_eq!(start(Harness::OpenCode, Mode::Implement), words(&["opencode", "--prompt", PROMPT]));
+}
+
+#[test]
+fn a_resume_keeps_the_model_of_the_start() {
+    let opus = ModelName::parse("opus").expect("model");
+    let resume = |harness| {
+        resume_argv(&AgentCommand::default_for(harness), harness, None, Mode::PlanFirst, Some(&opus), Some(PROMPT))
+    };
+    assert_eq!(
+        resume(Harness::Claude),
+        words(&["claude", "--continue", "--model", "opus", "--permission-mode", "plan", PROMPT])
+    );
+    assert_eq!(
+        resume(Harness::Codex),
+        words(&["codex", "resume", "--last", "--model", "opus", "--sandbox", "read-only", PROMPT])
+    );
+    assert_eq!(
+        resume(Harness::Antigravity),
+        words(&["agy", "--continue", "--model", "opus", "--mode", "plan", "--prompt-interactive", PROMPT])
+    );
+    assert_eq!(resume(Harness::Pi), words(&["pi", "--continue", "--model", "opus", "--", PROMPT]));
+    assert_eq!(resume(Harness::OpenCode), words(&["opencode", "--continue", "--prompt", PROMPT]));
+    let launch =
+        Launch { detect_waiting: false, harness: Harness::Claude, command: AgentCommand::default_for(Harness::Claude) };
+    assert_eq!(launch.resume_words(Mode::Implement, Some(&opus)), "claude --continue --model opus");
+}
+
+#[test]
+fn the_preview_shows_the_model_flag() {
+    let opus = ModelName::parse("opus").expect("model");
+    let launch =
+        Launch { detect_waiting: false, harness: Harness::Claude, command: AgentCommand::default_for(Harness::Claude) };
+    let all = StartPreview::default().commands(
+        issue_key(7),
+        "feat/7",
+        &StartFrom::Base,
+        &Ask { mode: Mode::Implement, model: Some(&opus), prompt: "p" },
+        &launch,
+    );
+    assert_eq!(all.last().map(|argv| argv.join(" ")), Some("claude --model opus p".to_string()));
 }

@@ -5,9 +5,11 @@
 use std::path::PathBuf;
 
 mod branch_name;
+mod model_name;
 mod session_key;
 
 pub use branch_name::{BranchName, BranchNameError, OriginRef};
+pub use model_name::{ModelName, ModelNameError};
 pub use session_key::SessionKey;
 
 /// GitHub issue or PR number. Issues and PRs share one number space on

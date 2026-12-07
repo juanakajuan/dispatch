@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Harness {
     #[default]
@@ -81,6 +81,25 @@ impl Harness {
         match self {
             Harness::Claude => true,
             Harness::Codex | Harness::OpenCode | Harness::Antigravity | Harness::Pi => false,
+        }
+    }
+
+    /// The flag that picks the model, at the start and at a resume. The
+    /// `OpenCode` TUI has none: it picks the model inside.
+    pub fn model_flag(self) -> Option<&'static str> {
+        match self {
+            Harness::Claude | Harness::Codex | Harness::Antigravity | Harness::Pi => Some("--model"),
+            Harness::OpenCode => None,
+        }
+    }
+
+    /// The models the start dialog offers when the config names none. Only
+    /// Claude has aliases that stay valid as new models come out; the others
+    /// change their names, so their list comes from the config.
+    pub fn default_models(self) -> &'static [&'static str] {
+        match self {
+            Harness::Claude => &["opus", "sonnet", "haiku"],
+            Harness::Codex | Harness::OpenCode | Harness::Antigravity | Harness::Pi => &[],
         }
     }
 

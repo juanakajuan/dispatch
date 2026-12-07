@@ -83,6 +83,7 @@ pub(super) fn session(n: u32, state: SessionState) -> Session {
         worktree: WorktreePath::planned(PathBuf::from(format!("/w/orbit-{n}"))),
         harness: crate::config::Harness::Claude,
         mode: crate::domain::Mode::Implement,
+        model: None,
         state,
     }
 }
@@ -122,7 +123,7 @@ pub(super) fn dialog(state: &State) -> &StartDialog {
 pub(super) fn starts(cmds: &[Cmd]) -> Vec<&StartRequest> {
     cmds.iter()
         .filter_map(|c| match c {
-            Cmd::Job(Job::Write(WriteJob::Start(r, _))) => Some(r),
+            Cmd::Job(Job::Write(WriteJob::Start(r, _))) => Some(&**r),
             _ => None,
         })
         .collect()

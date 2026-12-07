@@ -81,6 +81,9 @@ fn dialog_labels_radio_options_and_buttons_are_clickable() {
         ("Prompt", HitTarget::Field(DialogField::Prompt)),
         ("Plan first, then wait for approval", HitTarget::Mode(Mode::PlanFirst)),
         ("Implement directly", HitTarget::Mode(Mode::Implement)),
+        ("Model", HitTarget::Field(DialogField::Model)),
+        ("default", HitTarget::Model(0)),
+        ("sonnet", HitTarget::Model(2)),
         ("[ Start ]", HitTarget::Key(Key::Ctrl('s'))),
         ("[ Cancel ]", HitTarget::Key(Key::Code(KeyCode::Esc))),
     ] {
@@ -195,4 +198,17 @@ fn the_dialog_title_cuts_a_long_markdown_title_with_one_ellipsis() {
     let shown = title.split("Start session for #2 ").nth(1).and_then(|r| r.split('…').next()).expect("cut title");
     assert_eq!(cells(shown) + 1, 50, "{title}");
     assert!(shown.starts_with("Update eslint word"), "{title}");
+}
+
+#[test]
+fn the_picked_model_shows_as_a_radio_and_in_the_preview() {
+    let mut state = full_state();
+    open_dialog(&mut state);
+    let Focus::Dialog(d) = &mut state.focus else { panic!("dialog open") };
+    d.model = d.models.get(1).cloned();
+    let screen = draw_into(&mut state, 120, 40);
+    let on = state.config.icons.icons().radio_on;
+    assert!(screen.contains(&format!("{on} sonnet")), "{screen}");
+    let run = previewed_commands(&screen).last().cloned().expect("a run line");
+    assert!(run.starts_with("claude --model sonnet --settings"), "{run}");
 }
