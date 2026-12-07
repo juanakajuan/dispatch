@@ -41,7 +41,7 @@ mod worktree;
 pub use archive::{ArchiveId, Archives};
 pub use diff::Diff;
 pub use start_argv::StartPreview;
-pub use work::{Push, Work, Works};
+pub use work::{Push, Work, Works, rebase_prompt};
 
 use crate::config::{Harness, Multiplexer};
 use crate::domain::{BranchName, CommitOid, Mode, OriginRef, SessionKey, WorktreePath};
@@ -186,6 +186,11 @@ impl Workspace {
         &self.repo_root
     }
 
+    /// The default branch on `origin`, which sessions are behind.
+    pub fn base(&self) -> &OriginRef {
+        &self.base
+    }
+
     pub fn start_preview(&self) -> StartPreview {
         StartPreview { mux: self.mux.clone(), base: self.base.clone() }
     }
@@ -214,9 +219,10 @@ impl Workspace {
 
     /// Runs `claude --continue`, in the session's mode, for an exited session: in the dead window
     /// when it is still there, else in a new window as in `start`. No-op if
-    /// the window is alive.
-    pub fn resume(&self, key: SessionKey, launch: &Launch) -> Result<(), SessionError> {
-        each_backend!(&self.mux, mux => ops::resume(self, mux, key, launch))
+    /// the window is alive. A `prompt` is the first message of the continued
+    /// conversation.
+    pub fn resume(&self, key: SessionKey, launch: &Launch, prompt: Option<&str>) -> Result<(), SessionError> {
+        each_backend!(&self.mux, mux => ops::resume(self, mux, key, launch, prompt))
     }
 
     /// Kills the window. The worktree and branch stay. A window that is

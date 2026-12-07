@@ -42,6 +42,7 @@ pub enum Msg {
     },
     Resumed {
         key: SessionKey,
+        kind: ResumeKind,
         result: Result<(), SessionError>,
     },
     Removed {
@@ -161,7 +162,8 @@ pub enum ReadJob {
 pub enum WriteJob {
     Start(StartRequest, Launch),
     Stop(SessionKey),
-    Resume(SessionKey, Launch),
+    /// The prompt, if any, is the first message of the continued conversation.
+    Resume(SessionKey, Launch, Option<String>),
     /// Close the window, then remove the worktree and branch. Work that no
     /// remote has goes to an archive first.
     Remove(RemoveTarget),
@@ -191,6 +193,15 @@ pub enum WriteJob {
     Merge(MergeAsk),
 }
 
+/// What a `WriteJob::Resume` asked for, so its result toast can say so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResumeKind {
+    /// `a`: continue the conversation.
+    Plain,
+    /// `R`: continue it with the rebase request as its next message.
+    Rebase,
+}
+
 /// Who wrote the line a `WriteJob::Send` types, so its result toast can say so.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SendKind {
@@ -198,6 +209,8 @@ pub enum SendKind {
     MergeFix,
     /// The user typed it with `t`.
     Message,
+    /// `R` asks the agent to rebase onto the base.
+    Rebase,
 }
 
 pub const SESSIONS_EVERY: Duration = Duration::from_secs(2);

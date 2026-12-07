@@ -169,7 +169,7 @@ fn herdr_resume_runs_claude_continue_in_the_dead_pane_without_the_tmux_hooks() {
     install_herdr_world(base.clone(), Rc::new(RefCell::new(sim)));
     let mut l = launch();
     l.detect_waiting = true;
-    ws.resume(issue_key(142), &l).expect("resume");
+    ws.resume(issue_key(142), &l, None).expect("resume");
     assert_eq!(
         herdr_calls(),
         [format!("herdr pane run w5:p1 '{}'", base.join("orbit/.git/dispatch/launch/142.sh").display())]

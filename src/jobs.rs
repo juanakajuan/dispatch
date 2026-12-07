@@ -2,7 +2,7 @@
 //! owned clone of the immutable `Workspace`; each `WriteJob` runs in order on
 //! the one writer thread. Every job sends exactly one `Msg` back.
 
-use crate::app::msg::{Job, Msg, Observation, ReadJob, WriteJob};
+use crate::app::msg::{Job, Msg, Observation, ReadJob, ResumeKind, WriteJob};
 use crate::session::Workspace;
 use crate::{config, github, merge, transcript};
 use std::sync::mpsc::{self, Sender};
@@ -77,7 +77,10 @@ fn spawn_writer(ws: Workspace, tx: Sender<Msg>) -> Sender<WriteJob> {
                 WriteJob::Clean(targets) => Msg::Cleaned(ws.clean(&targets)),
                 WriteJob::Restore(id) => Msg::Restored { id, result: ws.restore(id) },
                 WriteJob::PruneArchives(days) => Msg::ArchivesPruned(ws.prune_archives(days)),
-                WriteJob::Resume(key, launch) => Msg::Resumed { key, result: ws.resume(key, &launch) },
+                WriteJob::Resume(key, launch, prompt) => {
+                    let kind = if prompt.is_some() { ResumeKind::Rebase } else { ResumeKind::Plain };
+                    Msg::Resumed { key, kind, result: ws.resume(key, &launch, prompt.as_deref()) }
+                }
                 WriteJob::SaveConfig { settings, config } => Msg::Saved(config::settings::save(&settings, &config)),
                 WriteJob::Send { key, kind, text } => Msg::Sent { key, kind, result: ws.send(key, &text) },
                 WriteJob::Merge(ask) => Msg::Merged { ask, run: merge::job::merge(ws.repo_root(), ask) },

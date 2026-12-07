@@ -93,8 +93,9 @@ fn off_branch(s: &Session) -> Option<Vec<Span<'static>>> {
         .then(|| vec![span(format!("on {}, not {}", s.checked_out(), s.branch.as_str()), palette::WARN)])
 }
 
-/// `±2 ↑1 ↓3`: only the work that needs action. A branch that `origin`
-/// has at the same commit, with nothing uncommitted, shows a green check.
+/// `±2 ↑1 ↓3 ⇣12`: only the work that needs action. A branch that `origin`
+/// has at the same commit, with nothing uncommitted, shows a green check,
+/// unless the base has moved on without it.
 fn work_spans(w: Work, icons: &Icons) -> Vec<Span<'static>> {
     let (to_push, to_pull) = match w.push {
         Push::NotPushed => (w.commits, 0),
@@ -110,6 +111,9 @@ fn work_spans(w: Work, icons: &Icons) -> Vec<Span<'static>> {
     }
     if to_pull > 0 {
         parts.push(span(format!("{}{to_pull}", icons.to_pull), palette::WARN));
+    }
+    if w.behind > 0 {
+        parts.push(span(format!("{}{}", icons.behind, w.behind), palette::WARN));
     }
     if parts.is_empty() && matches!(w.push, Push::Pushed) && w.commits > 0 {
         parts.push(span(icons.pushed, palette::PASS));
@@ -299,7 +303,7 @@ fn archive_parts(state: &State, id: ArchiveId, now: jiff::Timestamp, icons: &Ico
         .map_or_else(|| vec![Span::raw(a.branch.as_str().to_string())], |s| markdown::title(s.title, Style::default()));
     let name = Name::numbered(id.key, subject.as_ref().and_then(|s| s.url), title);
     let summary = vec![span(format!("archived {}", a.branch.as_str()), palette::DIM)];
-    let work = Work { commits: a.unpushed, uncommitted: a.uncommitted, push: Push::NotPushed };
+    let work = Work { commits: a.unpushed, behind: 0, uncommitted: a.uncommitted, push: Push::NotPushed };
     RowParts {
         work: work_spans(work, icons),
         ..RowParts::new(span(icons.exited, palette::DIM), name, summary, age(id.at, now))

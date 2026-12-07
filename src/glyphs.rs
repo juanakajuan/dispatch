@@ -37,6 +37,8 @@ pub struct Icons {
     pub to_push: &'static str,
     pub to_pull: &'static str,
     pub pushed: &'static str,
+    /// Commits on the base that the branch does not have.
+    pub behind: &'static str,
 }
 
 pub const UNICODE: Icons = Icons {
@@ -60,6 +62,7 @@ pub const UNICODE: Icons = Icons {
     to_push: "↑",
     to_pull: "↓",
     pushed: "✓",
+    behind: "⇣",
 };
 
 // Look up each code point at https://www.nerdfonts.com/cheat-sheet
@@ -84,6 +87,7 @@ pub const NERD_FONT: Icons = Icons {
     to_push: "\u{f431}",
     to_pull: "\u{f433}",
     pushed: "\u{f42e}",
+    behind: "\u{f464}",
 };
 
 impl IconSet {
@@ -138,6 +142,7 @@ mod tests {
                 i.to_push,
                 i.to_pull,
                 i.pushed,
+                i.behind,
             ] {
                 assert_eq!(crate::ui::text::cells(g), 1, "{set:?} glyph {g:?}");
             }

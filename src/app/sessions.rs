@@ -3,7 +3,7 @@ use super::dialog::{open_dialog, open_pr_dialog};
 use super::feed::observe_now;
 use super::list::{RowKey, Tab, current_session, jump_to, selected_row};
 use super::merge::{CannotFix, NoTarget, head_start};
-use super::msg::{Cmd, Job, WriteJob};
+use super::msg::{Cmd, Job, ResumeKind, WriteJob};
 use super::toast;
 use super::{Focus, State};
 use crate::domain::{BranchName, IssueNumber, PrNumber, PrState, PullRequest, SessionKey};
@@ -162,14 +162,14 @@ pub(super) fn attach_key(state: &mut State) -> Vec<Cmd> {
     } else {
         let launch = Launch::for_session(&state.config, harness);
         toast::info(state, format!("Resuming {key} with {}…", launch.resume_words(mode)));
-        vec![Cmd::Job(Job::Write(WriteJob::Resume(key, launch)))]
+        vec![Cmd::Job(Job::Write(WriteJob::Resume(key, launch, None)))]
     }
 }
 
 /// `claude --continue` exits at once in a worktree with no conversation,
 /// as after a start whose Claude never ran. Only Claude has a transcript to
 /// tell, so another harness always resumes.
-fn start_again(state: &mut State, key: SessionKey) {
+pub(super) fn start_again(state: &mut State, key: SessionKey) {
     let dialog = match key {
         SessionKey::Issue(n) => state.issues.items.iter().find(|i| i.number == n).map(open_dialog),
         SessionKey::Pr(n) => state
@@ -237,8 +237,16 @@ pub(super) fn stopped(state: &mut State, key: SessionKey, result: Result<(), Ses
     observe_now(state)
 }
 
-pub(super) fn resumed(state: &mut State, key: SessionKey, result: Result<(), SessionError>) -> Vec<Cmd> {
+pub(super) fn resumed(
+    state: &mut State,
+    key: SessionKey,
+    kind: ResumeKind,
+    result: Result<(), SessionError>,
+) -> Vec<Cmd> {
     match result {
+        Ok(()) if kind == ResumeKind::Rebase => {
+            toast::info(state, format!("Resumed {key} and asked its agent to rebase onto {}.", state.context.base));
+        }
         Ok(()) => toast::info(state, format!("Resumed {key}. Press a to attach.")),
         Err(e) => toast::error(state, toast::failed(format!("Resuming {key}"), e)),
     }

@@ -46,6 +46,12 @@ pub(super) fn sent(state: &mut State, key: SessionKey, kind: SendKind, result: R
         (SendKind::MergeFix, Err(e)) => {
             toast::error(state, toast::failed(format!("Sending the merge request to {key}"), e));
         }
+        (SendKind::Rebase, Ok(())) => {
+            toast::info(state, format!("Asked {key}'s agent to rebase onto {}.", state.context.base));
+        }
+        (SendKind::Rebase, Err(e)) => {
+            toast::error(state, toast::failed(format!("Sending the rebase request to {key}"), e));
+        }
         (SendKind::Message, Ok(())) => toast::info(state, format!("Sent your message to {key}.")),
         (SendKind::Message, Err(e)) => toast::error(state, toast::failed(format!("Sending the message to {key}"), e)),
     }

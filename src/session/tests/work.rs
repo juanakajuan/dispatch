@@ -43,7 +43,7 @@ fn a_branch_that_origin_lacks_is_not_pushed() {
     let ws = workspace(&temp_dir("work-not-pushed"));
     git("refs/heads/fix/3-x aaa 2 0\n", Ok(" M src/lib.rs\n?? new.rs\n"), "");
     let got = ws.work(&sessions(&[(3, "fix/3-x")]));
-    assert_eq!(got[&issue_key(3)], Work { commits: 2, uncommitted: 2, push: Push::NotPushed });
+    assert_eq!(got[&issue_key(3)], Work { commits: 2, behind: 0, uncommitted: 2, push: Push::NotPushed });
     assert_eq!(
         fake::calls(),
         [
@@ -60,8 +60,16 @@ fn origin_at_the_same_commit_is_pushed_with_no_rev_list() {
     let ws = workspace(&temp_dir("work-pushed"));
     git("refs/heads/fix/3-x aaa 1 0\nrefs/remotes/origin/fix/3-x aaa 1 0\n", Ok(""), "");
     let got = ws.work(&sessions(&[(3, "fix/3-x")]));
-    assert_eq!(got[&issue_key(3)], Work { commits: 1, uncommitted: 0, push: Push::Pushed });
+    assert_eq!(got[&issue_key(3)], Work { commits: 1, behind: 0, uncommitted: 0, push: Push::Pushed });
     assert!(!fake::calls().iter().any(|c| c.starts_with("git rev-list")), "{:?}", fake::calls());
+}
+
+#[test]
+fn a_branch_whose_base_moved_on_shows_how_far_behind_it_is() {
+    let ws = workspace(&temp_dir("work-behind"));
+    git("refs/heads/fix/3-x aaa 2 7\n", Ok(""), "");
+    let got = ws.work(&sessions(&[(3, "fix/3-x")]));
+    assert_eq!(got[&issue_key(3)], Work { commits: 2, behind: 7, uncommitted: 0, push: Push::NotPushed });
 }
 
 #[test]
@@ -84,7 +92,7 @@ fn a_fork_session_is_pushed_when_its_fork_branch_is_at_its_commit() {
     let ws = workspace(&temp_dir("work-fork"));
     git("refs/heads/fork/pr-6 aaa 2 0\nrefs/remotes/dispatch-fork-pr-6/feat/x aaa 2 0\n", Ok(""), "");
     let got = ws.work(&sessions(&[(4, "fork/pr-6")]));
-    assert_eq!(got[&issue_key(4)], Work { commits: 2, uncommitted: 0, push: Push::Pushed });
+    assert_eq!(got[&issue_key(4)], Work { commits: 2, behind: 0, uncommitted: 0, push: Push::Pushed });
 }
 
 #[test]

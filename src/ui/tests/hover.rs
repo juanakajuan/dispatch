@@ -80,7 +80,7 @@ fn overlay_targets_are_tinted() {
     }
     let mut state = full_state();
     send(&mut state, KeyCode::Char('?'));
-    assert_hover_tints(&mut state, 100, 40, "open the settings menu");
+    assert_hover_tints(&mut state, 100, 44, "open the settings menu");
     let mut state = full_state();
     send(&mut state, KeyCode::Char('j'));
     send(&mut state, KeyCode::Char('s'));

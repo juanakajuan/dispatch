@@ -118,7 +118,7 @@ fn event_loop(terminal: &mut ratatui::DefaultTerminal, ws: &Workspace, config: c
     )]
     let over_ssh = std::env::var_os("SSH_CONNECTION").is_some() || std::env::var_os("SSH_TTY").is_some();
     let open_with = if over_ssh { OpenWith::Clipboard } else { OpenWith::Browser };
-    let context = Context { repo_name, open_with, start_preview: ws.start_preview() };
+    let context = Context { repo_name, open_with, start_preview: ws.start_preview(), base: ws.base().clone() };
     let (mut state, mut cmds) = app::init(Instant::now(), config, context);
     let mut pending: Vec<Msg> = Vec::new();
     // ratatui cannot draw OSC 8 links, so dispatch writes them itself: https://github.com/ratatui/ratatui/issues/1028

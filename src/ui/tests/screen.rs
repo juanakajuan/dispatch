@@ -397,23 +397,30 @@ fn a_session_row_shows_its_uncommitted_files_and_push_state_in_a_column_before_t
     };
 
     let (buf, screen, line) =
-        row(Some(Work { commits: 2, uncommitted: 1, push: Push::Differs { to_push: 1, to_pull: 3 } }));
+        row(Some(Work { commits: 2, behind: 0, uncommitted: 1, push: Push::Differs { to_push: 1, to_pull: 3 } }));
     work_then_age(&line, "±1 ↑1 ↓3");
     let (x, y) = find(&screen, "±1");
     assert_eq!(buf[(x, y)].fg, palette::YELLOW, "{screen}");
 
-    let (buf, screen, line) = row(Some(Work { commits: 1, uncommitted: 0, push: Push::Pushed }));
+    let (buf, screen, line) = row(Some(Work { commits: 1, behind: 0, uncommitted: 0, push: Push::Pushed }));
     work_then_age(&line, "✓");
     let (x, y) = find(&screen, "✓   5m");
     assert_eq!(buf[(x, y)].fg, palette::GREEN, "{screen}");
 
-    let (_, _, line) = row(Some(Work { commits: 1, uncommitted: 2, push: Push::Pushed }));
+    let (_, _, line) = row(Some(Work { commits: 1, behind: 0, uncommitted: 2, push: Push::Pushed }));
     work_then_age(&line, "±2");
 
-    let (_, _, line) = row(Some(Work { commits: 3, uncommitted: 0, push: Push::NotPushed }));
+    let (_, _, line) = row(Some(Work { commits: 3, behind: 0, uncommitted: 0, push: Push::NotPushed }));
     work_then_age(&line, "↑3");
 
-    let (_, _, line) = row(Some(Work { commits: 0, uncommitted: 0, push: Push::NotPushed }));
+    let (buf, screen, line) = row(Some(Work { commits: 1, behind: 12, uncommitted: 0, push: Push::Pushed }));
+    work_then_age(&line, "⇣12");
+    let (x, y) = find(&screen, "⇣12");
+    assert_eq!(buf[(x, y)].fg, palette::YELLOW, "behind work needs action, so no green check\n{screen}");
+
+    let (_, _, line) = row(Some(Work { commits: 0, behind: 3, uncommitted: 1, push: Push::NotPushed }));
+    work_then_age(&line, "±1 ⇣3");
+    let (_, _, line) = row(Some(Work { commits: 0, behind: 0, uncommitted: 0, push: Push::NotPushed }));
     work_then_age(&line, "");
 
     let (_, _, line) = row(None);
@@ -421,7 +428,7 @@ fn a_session_row_shows_its_uncommitted_files_and_push_state_in_a_column_before_t
 
     let mut state = full_state();
     state.config.icons = IconSet::NerdFont;
-    state.work.insert(issue_key(3), Work { commits: 2, uncommitted: 1, push: Push::NotPushed });
+    state.work.insert(issue_key(3), Work { commits: 2, behind: 0, uncommitted: 1, push: Push::NotPushed });
     send(&mut state, KeyCode::Char('3'));
     let screen = text(&render(&state, 100, 20));
     let i = state.config.icons.icons();
