@@ -4,7 +4,7 @@
 //! "given this state, this msg -> this state and these cmds".
 
 use crate::config::Config;
-use crate::domain::{Issue, IssueNumber, MergeMethod, PrNumber, PullRequest, SessionKey};
+use crate::domain::{Issue, IssueNumber, MergeMethod, OriginRef, PrNumber, PullRequest, SessionKey};
 use crate::session::{Diff, Sessions};
 use crossterm::event::KeyEventKind;
 use ratatui::layout::Position;
@@ -44,6 +44,7 @@ pub mod message;
 pub mod mouse;
 pub mod msg;
 pub mod open;
+pub mod rebase;
 pub mod remove;
 pub mod scrollbar;
 pub mod sessions;
@@ -92,11 +93,24 @@ pub enum DiffBody {
 
 /// Facts about the repo that the view shows, resolved once at startup.
 #[derive(Clone, Debug)]
-#[cfg_attr(test, derive(Default))]
 pub struct Context {
     pub repo_name: String,
     pub open_with: OpenWith,
     pub start_preview: crate::session::StartPreview,
+    /// The default branch that sessions are behind.
+    pub base: OriginRef,
+}
+
+#[cfg(test)]
+impl Default for Context {
+    fn default() -> Context {
+        Context {
+            repo_name: String::new(),
+            open_with: OpenWith::default(),
+            start_preview: crate::session::StartPreview::default(),
+            base: OriginRef::parse("origin/main").expect("ref"),
+        }
+    }
 }
 
 /// What `o` does with a page. Over SSH, `gh --web` opens a browser on the
@@ -250,7 +264,7 @@ pub fn update(state: &mut State, msg: Msg) -> Vec<Cmd> {
         Msg::Observed(result) => observed(state, result),
         Msg::Started { key, result } => started(state, key, result),
         Msg::Stopped { key, result } => stopped(state, key, result),
-        Msg::Resumed { key, result } => resumed(state, key, result),
+        Msg::Resumed { key, kind, result } => resumed(state, key, kind, result),
         Msg::Removed { key, result } => removed(state, key, result),
         Msg::RemovedAfterMerge { pr, method, key, session, result } => {
             removed_after_merge(state, pr, method, key, session, result)

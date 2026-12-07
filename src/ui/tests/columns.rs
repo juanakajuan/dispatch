@@ -23,7 +23,7 @@ fn every_summary_on_a_tab_starts_in_one_column_and_a_work_column_does_not_cut_it
         state.issues.items.push(crate::testutil::issue(4, "A longer title in the same group as Docs", &["ui"]));
         let issues = text(&render(&state, w, 20));
         assert_eq!(column_of(&issues, "#4 ", "octo"), column_of(&issues, "#2 ", "octo"), "issues at {w}\n{issues}");
-        let work = Work { commits: 2, uncommitted: 1, push: Push::NotPushed };
+        let work = Work { commits: 2, behind: 0, uncommitted: 1, push: Push::NotPushed };
         let with_work = on_tab('3', Some(work), w);
         let row = with_work.lines().find(|l| l.contains("#3 Retry")).expect("row");
         assert!(row.contains("PR #10 open"), "sessions with work at {w}: {row:?}");

@@ -96,6 +96,7 @@ A burst of events makes one load, at most one each 5 seconds.
 | `s`, Enter | Start a session for the selected issue (or go to its session). `s` also starts a session for the selected PR on the Pull requests tab |
 | Enter on a PR | Go to the issue the PR closes |
 | `a` | Attach to the session. If the agent has exited, resume it with its resume command (`claude --continue`, `codex resume --last`, and so on). Only a Claude session with no conversation starts again instead |
+| `R` | Ask the session's agent to rebase its branch onto the default branch. It works when the row shows `⇣N`. A live session gets the request as a message. An exited session resumes with the request as its next message. See [Behind the default branch](#behind-the-default-branch) |
 | `x` | Stop the session. The window closes. The worktree stays |
 | `i` | Show all of what the session's Claude said last. Other harnesses show `<Name> does not report what it said.` `j` / `k` scroll it. `i` or Esc closes it. See [What Claude said](#what-claude-said) |
 | `d` | Show the diff of the session's worktree against the default branch: commits ahead, uncommitted changes, and untracked files. `j` / `k` scroll it. `d` or Esc closes it |
@@ -118,6 +119,12 @@ Mouse: every action works with a click. A click selects a row or a tab, and a do
 
 A session that waits for you shows `needs you`. This needs the hooks that dispatch adds (see `detect_waiting`).
 
+### Behind the default branch
+
+A session row shows the work that needs action: `±N` for uncommitted files, `↑N` for commits to push, `↓N` for commits to pull, and `⇣N` for commits that the default branch has and the session's branch lacks. `⇣N` is in yellow, and a branch that is behind shows no green `✓`. dispatch does not fetch. `⇣N` counts against the last `origin/<default>` that git fetched, so it moves when you run `git fetch`, or when the agent does.
+
+Press `R` to ask the agent to fetch and rebase. The request names the number of commits and the base, asks the agent to fix conflicts and run the project's checks, and asks it to push again with `--force-with-lease` if the branch was pushed before. `R` shows `#N is not behind origin/main.` when the row has no `⇣N`. Filter with `is:behind` to list the sessions that need it.
+
 ## Filter
 
 Press `/` and type to filter the tab that you see. Free text matches the number, the title, and the labels or the branch of a row, without case. A term matches one fact about a row. A row shows only when the text and every term match.
@@ -131,7 +138,7 @@ Press `/` and type to filter the tab that you see. Free text matches the number,
 | `state:open` | A row in this state. The words are `open`, `draft`, `merged`, `closed`, `needs-you`, `working`, `exited`, `in-review`, and `archived`. Archived sessions show only for `state:archived` |
 | `checks:pass` | A PR, or an issue with a PR, with these checks: `pass`, `fail`, `pending`, or `none` |
 | `has:pr`, `has:session` | A row with a PR, or with a session |
-| `is:fork`, `is:marked` | A row from a fork PR, or an issue that you marked with Space |
+| `is:fork`, `is:marked`, `is:behind` | A row from a fork PR, an issue that you marked with Space, or a row whose session is behind the default branch |
 
 Put `-` before a term to keep the rows that it does not match, for example `-label:wontfix` or `-has:pr`. A term matches its field exactly, without case. Put a value with spaces in double quotes: `label:"good first issue"`. A value outside the fixed words, such as `state:bogus`, shows red and matches no row.
 

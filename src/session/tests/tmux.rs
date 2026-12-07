@@ -200,7 +200,7 @@ fn resume_respawns_a_dead_pane_in_an_old_sibling_worktree() {
             Ok(String::new())
         }
     });
-    ws.resume(issue_key(142), &launch()).expect("resume");
+    ws.resume(issue_key(142), &launch(), None).expect("resume");
     let last = fake::calls().pop().expect("a call");
     assert_eq!(last, format!("tmux respawn-window -k -t @4 -c {} -- claude --continue", dir.display()));
 }
@@ -224,7 +224,7 @@ fn resume_of_a_plan_first_session_keeps_plan_mode() {
             Ok(String::new())
         }
     });
-    ws.resume(issue_key(142), &launch()).expect("resume");
+    ws.resume(issue_key(142), &launch(), None).expect("resume");
     let last = fake::calls().pop().expect("a call");
     assert_eq!(
         last,

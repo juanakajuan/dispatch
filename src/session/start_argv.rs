@@ -135,14 +135,22 @@ impl Launch {
     /// What a resume in `mode` runs, as one line for a toast. The waiting
     /// hooks JSON is left out.
     pub fn resume_words(&self, mode: Mode) -> String {
-        resume_argv(&self.command, self.harness, None, mode).join(" ")
+        resume_argv(&self.command, self.harness, None, mode, None).join(" ")
     }
 }
 
 /// The argv that continues the last conversation in the worktree, with the
 /// plan flag of the start when the session plans first. A harness with no
 /// plan flag gets none: its conversation already starts with the plan line.
-pub(super) fn resume_argv(command: &AgentCommand, harness: Harness, hooks: Option<&str>, mode: Mode) -> Vec<String> {
+/// A `prompt` goes where `agent_argv` puts the start prompt, and the
+/// conversation continues with it as the next message.
+pub(super) fn resume_argv(
+    command: &AgentCommand,
+    harness: Harness,
+    hooks: Option<&str>,
+    mode: Mode,
+    prompt: Option<&str>,
+) -> Vec<String> {
     let plan = mode == Mode::PlanFirst;
     let tail: Vec<String> = match harness {
         Harness::Claude => {
@@ -153,6 +161,7 @@ pub(super) fn resume_argv(command: &AgentCommand, harness: Harness, hooks: Optio
             if let Some(json) = hooks {
                 tail.extend(["--settings".to_string(), json.to_string()]);
             }
+            tail.extend(prompt.map(String::from));
             tail
         }
         Harness::Codex => {
@@ -160,6 +169,7 @@ pub(super) fn resume_argv(command: &AgentCommand, harness: Harness, hooks: Optio
             if plan {
                 tail.extend(["--sandbox", "read-only"].map(String::from));
             }
+            tail.extend(prompt.map(String::from));
             tail
         }
         Harness::Antigravity => {
@@ -167,9 +177,19 @@ pub(super) fn resume_argv(command: &AgentCommand, harness: Harness, hooks: Optio
             if plan {
                 tail.extend(["--mode", "plan"].map(String::from));
             }
+            tail.extend(prompt.into_iter().flat_map(|p| ["--prompt-interactive", p]).map(String::from));
             tail
         }
-        Harness::OpenCode | Harness::Pi => vec!["--continue".to_string()],
+        Harness::OpenCode => {
+            let mut tail = vec!["--continue".to_string()];
+            tail.extend(prompt.into_iter().flat_map(|p| ["--prompt", p]).map(String::from));
+            tail
+        }
+        Harness::Pi => {
+            let mut tail = vec!["--continue".to_string()];
+            tail.extend(prompt.into_iter().flat_map(|p| ["--", p]).map(String::from));
+            tail
+        }
     };
     command.argv(&tail)
 }

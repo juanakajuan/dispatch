@@ -45,6 +45,7 @@ mod message;
 mod open;
 mod pr_session;
 mod races;
+mod rebase;
 mod refresh;
 mod remove;
 mod scrollbar;

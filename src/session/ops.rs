@@ -145,11 +145,17 @@ fn clear_stale<M: Mux>(ws: &Workspace, mux: &M, dir: &std::path::Path) -> Result
     Ok(())
 }
 
-pub(super) fn resume<M: Mux>(ws: &Workspace, mux: &M, key: SessionKey, launch: &Launch) -> Result<(), SessionError> {
+pub(super) fn resume<M: Mux>(
+    ws: &Workspace,
+    mux: &M,
+    key: SessionKey,
+    launch: &Launch,
+    prompt: Option<&str>,
+) -> Result<(), SessionError> {
     let Some(row) = row(ws, mux, key)? else {
         return Err(SessionError::NoSession(key));
     };
-    let argv = start_argv::resume_argv(&launch.command, launch.harness, hooks(mux, launch), row.mode);
+    let argv = start_argv::resume_argv(&launch.command, launch.harness, hooks(mux, launch), row.mode, prompt);
     match &row.window {
         Some((_, liveness)) if liveness.is_live() => Ok(()),
         Some((window, _)) => Ok(mux.relaunch(ws.repo(), window, &row.worktree, key, &argv)?),

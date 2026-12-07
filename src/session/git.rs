@@ -205,12 +205,13 @@ pub(super) fn unpushed_count(
     out.trim().parse().map_err(|_| SessionError::NotACount(out.trim().to_string()))
 }
 
-/// One ref from `tips`: its commit, and how many commits it has that the
-/// base does not.
+/// One ref from `tips`: its commit, how many commits it has that the base
+/// does not, and how many commits the base has that it does not.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Tip {
     pub commit: String,
     pub ahead_of_base: u32,
+    pub behind_base: u32,
 }
 
 /// Full ref name -> tip. A ref that does not exist is not in the map.
@@ -250,8 +251,13 @@ fn parse_tips(text: &str) -> Tips {
     text.lines()
         .filter_map(|line| {
             let mut fields = line.split(' ');
-            let (name, commit, ahead) = (fields.next()?, fields.next()?, fields.next()?);
-            Some((name.to_string(), Tip { commit: commit.to_string(), ahead_of_base: ahead.parse().ok()? }))
+            let (name, commit, ahead, behind) = (fields.next()?, fields.next()?, fields.next()?, fields.next()?);
+            let tip = Tip {
+                commit: commit.to_string(),
+                ahead_of_base: ahead.parse().ok()?,
+                behind_base: behind.parse().ok()?,
+            };
+            Some((name.to_string(), tip))
         })
         .collect()
 }
@@ -421,8 +427,16 @@ mod tests {
     }
 
     #[test]
+    fn parse_tips_reads_ahead_and_behind() {
+        let tips = parse_tips("refs/heads/fix/3-x aaa 2 5\nrefs/remotes/origin/fix/3-x bbb 1 0\nbroken line\n");
+        assert_eq!(tips["refs/heads/fix/3-x"], Tip { commit: "aaa".to_string(), ahead_of_base: 2, behind_base: 5 });
+        assert_eq!(tips["refs/remotes/origin/fix/3-x"].behind_base, 0);
+        assert_eq!(tips.len(), 2, "a line that does not parse is dropped");
+    }
+
+    #[test]
     fn the_remote_copy_of_a_fork_branch_is_in_its_fork() {
-        let tip = |commit: &str| Tip { commit: commit.to_string(), ahead_of_base: 0 };
+        let tip = |commit: &str| Tip { commit: commit.to_string(), ahead_of_base: 0, behind_base: 0 };
         let tips: Tips = [
             ("refs/remotes/dispatch-fork-pr-7/fix-scope", tip("f")),
             ("refs/remotes/dispatch-fork-pr-70/other", tip("x")),

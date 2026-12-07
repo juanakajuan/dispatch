@@ -1,17 +1,21 @@
 //! What each session has done that a row can show without an attach: commits
-//! on its branch, files not committed in its worktree, and how its branch
-//! stands against its remote copy, on `origin` or in its fork. The poll reads it every 2 s, so it costs one
+//! on its branch, files not committed in its worktree, how far the base has
+//! moved on without it, and how its branch stands against its remote copy,
+//! on `origin` or in its fork. The poll reads it every 2 s, so it costs one
 //! `for-each-ref` for all sessions, one `status` per worktree, and one
 //! `rev-list` only for a branch whose `origin` copy is at another commit.
 
 use super::{Sessions, Workspace, git};
-use crate::domain::{BranchName, SessionKey};
+use crate::domain::{BranchName, OriginRef, SessionKey};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Work {
     /// Commits on the session branch that the base does not have.
     pub commits: u32,
+    /// Commits on the base that the session branch does not have, as of the
+    /// last fetch. The poll does not fetch.
+    pub behind: u32,
     /// Paths that `git status` lists in the worktree, untracked ones included.
     pub uncommitted: u32,
     pub push: Push,
@@ -58,5 +62,15 @@ fn one(ws: &Workspace, tips: &git::Tips, branch: &BranchName, worktree: &std::pa
         }
     };
     let uncommitted = git::uncommitted_count(worktree).ok()?;
-    Some(Work { commits: tip.ahead_of_base, uncommitted, push })
+    Some(Work { commits: tip.ahead_of_base, behind: tip.behind_base, uncommitted, push })
+}
+
+/// What `R` asks the agent: bring the branch up to date with the base.
+pub fn rebase_prompt(base: &OriginRef, behind: u32) -> String {
+    let commits = if behind == 1 { "commit" } else { "commits" };
+    format!(
+        "This branch is {behind} {commits} behind {base}. Run git fetch origin, then rebase this branch onto {base}. \
+         Fix any conflicts, then run the project's checks. If the branch was pushed before, push it again with \
+         git push --force-with-lease."
+    )
 }

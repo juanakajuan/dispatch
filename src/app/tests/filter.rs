@@ -366,3 +366,19 @@ fn up_and_down_in_the_prompt_cycle_the_saved_filters() {
     press(&mut state, code(KeyCode::Up));
     assert_eq!(state.filter(), "assignee:@me", "typed text goes to the last saved filter on up");
 }
+
+#[test]
+fn is_behind_keeps_the_rows_of_sessions_that_lack_base_commits() {
+    use crate::session::Push;
+    use crate::session::Work;
+    let (mut state, _) = app();
+    let work = |behind| Work { commits: 1, behind, uncommitted: 0, push: Push::NotPushed };
+    state.sessions.insert(issue_key(3), session(3, SessionState::Running));
+    state.sessions.insert(issue_key(2), session(2, SessionState::Running));
+    state.work.insert(issue_key(3), work(5));
+    state.work.insert(issue_key(2), work(0));
+    state.filter_mut().set("is:behind");
+    assert_eq!(visible_rows(&state), [RowKey::Issue(IssueNumber(3))]);
+    state.filter_mut().set("-is:behind");
+    assert_eq!(visible_rows(&state).len(), 2);
+}

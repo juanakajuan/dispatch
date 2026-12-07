@@ -352,6 +352,7 @@ fn facets(state: &State, key: RowKey) -> Facets<'_> {
             let mut is = Vec::new();
             is.extend(lead.filter(|p| matches!(p.head, PrBranch::Fork(_))).map(|_| Is::Fork));
             is.extend(state.marked.contains(&n).then_some(Is::Marked));
+            is.extend(is_behind(state, session).then_some(Is::Behind));
             let base = state.issues.items.iter().find(|i| i.number == n).map(Facets::from).unwrap_or_default();
             Facets { group, checks: lead.map(|p| p.checks), has, is, ..base }
         }
@@ -365,10 +366,18 @@ fn facets(state: &State, key: RowKey) -> Facets<'_> {
                 || state.starting.contains(&own)
                 || session_of_pr(state, pr).is_some();
             has.extend(has_session.then_some(Has::Session));
-            let is = if matches!(pr.head, PrBranch::Fork(_)) { vec![Is::Fork] } else { Vec::new() };
+            let mut is = Vec::new();
+            is.extend(matches!(pr.head, PrBranch::Fork(_)).then_some(Is::Fork));
+            let session = session_of_pr(state, pr).map(|s| s.key);
+            is.extend(session.is_some_and(|key| is_behind(state, key)).then_some(Is::Behind));
             Facets { group, checks: Some(pr.checks), has, is, ..Facets::from(pr) }
         }
     }
+}
+
+/// The session's branch lacks commits that the base has.
+pub(super) fn is_behind(state: &State, key: SessionKey) -> bool {
+    state.work.get(&key).is_some_and(|w| w.behind > 0)
 }
 
 /// The state of the session `key` for sorting. A start in flight counts as

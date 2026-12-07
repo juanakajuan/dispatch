@@ -151,7 +151,7 @@ fn hc_resume_of_a_dead_terminal_removes_it_then_runs_continue_in_the_same_space(
         ..HcSim::default()
     };
     install_hc_world(base.clone(), Rc::new(RefCell::new(sim)));
-    ws.resume(issue_key(142), &launch()).expect("resume");
+    ws.resume(issue_key(142), &launch(), None).expect("resume");
     assert_eq!(hc_calls(), ["hc rm t4".to_string(), hc_run(&base, "claude --continue")]);
 }
 
@@ -162,7 +162,7 @@ fn hc_resume_without_a_terminal_runs_continue_and_removes_nothing() {
     std::fs::create_dir_all(base.join("orbit/.claude/worktrees/142")).expect("mkdir");
     let sim = HcSim { git: GitWorld::started(), ..HcSim::default() };
     install_hc_world(base.clone(), Rc::new(RefCell::new(sim)));
-    ws.resume(issue_key(142), &launch()).expect("resume");
+    ws.resume(issue_key(142), &launch(), None).expect("resume");
     assert_eq!(hc_calls(), [hc_run(&base, "claude --continue")]);
 }
 
@@ -176,7 +176,7 @@ fn hc_a_restored_shell_is_an_exited_session_and_resume_keeps_it() {
     let session = ws.observe().expect("observe").remove(&issue_key(142)).expect("session");
     assert_eq!(session.state, SessionState::Exited, "a shell is not Claude");
     assert!(ws.attach_plan(issue_key(142), AttachTo::Claude).is_err(), "attach resumes instead");
-    ws.resume(issue_key(142), &launch()).expect("resume");
+    ws.resume(issue_key(142), &launch(), None).expect("resume");
     assert_eq!(hc_calls(), ["hc rm t4".to_string(), hc_run(&base, "claude --continue")], "the shell stays");
 }
 
@@ -192,7 +192,7 @@ fn hc_resume_of_a_live_terminal_does_nothing() {
         ..HcSim::default()
     };
     install_hc_world(base.clone(), Rc::new(RefCell::new(sim)));
-    ws.resume(issue_key(142), &launch()).expect("resume");
+    ws.resume(issue_key(142), &launch(), None).expect("resume");
     assert_eq!(hc_calls(), Vec::<String>::new());
 }
 

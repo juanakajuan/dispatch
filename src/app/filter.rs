@@ -203,20 +203,22 @@ impl Word for Has {
     }
 }
 
-/// `is:`: the row is from a fork, or marked.
+/// `is:`: the row is from a fork, marked, or its session is behind the base.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Is {
     Fork,
     Marked,
+    Behind,
 }
 
 impl Word for Is {
-    const ALL: &'static [Is] = &[Is::Fork, Is::Marked];
+    const ALL: &'static [Is] = &[Is::Fork, Is::Marked, Is::Behind];
 
     fn word(self) -> &'static str {
         match self {
             Is::Fork => "fork",
             Is::Marked => "marked",
+            Is::Behind => "behind",
         }
     }
 }

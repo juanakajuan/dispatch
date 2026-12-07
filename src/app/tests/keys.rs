@@ -267,7 +267,7 @@ fn key_bar_never_emits_duplicate_keys_or_descriptions() {
     let (mut state, _) = app();
     assert_unique("issues plain", &state);
     state.sessions.insert(issue_key(3), session(3, SessionState::Running));
-    state.work.insert(issue_key(3), Work { commits: 1, uncommitted: 0, push: Push::NotPushed });
+    state.work.insert(issue_key(3), Work { commits: 1, behind: 0, uncommitted: 0, push: Push::NotPushed });
     let summary = Summary { kind: SummaryKind::Message, text: "hi".to_string() };
     state.transcripts.insert(issue_key(3), Transcript { said: Some(summary), active_at: jiff::Timestamp::UNIX_EPOCH });
     assert_unique("issues live session", &state);

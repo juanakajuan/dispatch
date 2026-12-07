@@ -314,7 +314,7 @@ fn a_resume_uses_the_changed_command() {
     press(&mut state, code(KeyCode::Enter));
     press(&mut state, key('3'));
     let cmds = press(&mut state, key('a'));
-    let [Cmd::Job(Job::Write(WriteJob::Resume(_, launch)))] = cmds.as_slice() else { panic!("one resume") };
+    let [Cmd::Job(Job::Write(WriteJob::Resume(_, launch, None)))] = cmds.as_slice() else { panic!("one resume") };
     assert_eq!(launch.command.words(), "claude --x");
 }
 

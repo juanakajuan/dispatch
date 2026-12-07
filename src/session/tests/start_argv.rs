@@ -73,14 +73,15 @@ fn a_command_override_leads_the_argv() {
     let command = AgentCommand::from_words("my-codex --x").expect("valid");
     assert_eq!(agent_argv(&command, Harness::Codex, None, Mode::Implement, "p"), words(&["my-codex", "--x", "p"]));
     assert_eq!(
-        resume_argv(&command, Harness::Codex, None, Mode::Implement),
+        resume_argv(&command, Harness::Codex, None, Mode::Implement, None),
         words(&["my-codex", "--x", "resume", "--last"])
     );
 }
 
 #[test]
 fn resume_argv_per_harness() {
-    let resume = |harness, hooks| resume_argv(&AgentCommand::default_for(harness), harness, hooks, Mode::Implement);
+    let resume =
+        |harness, hooks| resume_argv(&AgentCommand::default_for(harness), harness, hooks, Mode::Implement, None);
     assert_eq!(resume(Harness::Claude, None), words(&["claude", "--continue"]));
     assert_eq!(resume(Harness::Claude, Some("{}")), words(&["claude", "--continue", "--settings", "{}"]));
     assert_eq!(resume(Harness::Codex, Some("{}")), words(&["codex", "resume", "--last"]));
@@ -91,7 +92,8 @@ fn resume_argv_per_harness() {
 
 #[test]
 fn a_plan_first_resume_keeps_the_plan_flag_of_the_start() {
-    let resume = |harness, hooks| resume_argv(&AgentCommand::default_for(harness), harness, hooks, Mode::PlanFirst);
+    let resume =
+        |harness, hooks| resume_argv(&AgentCommand::default_for(harness), harness, hooks, Mode::PlanFirst, None);
     assert_eq!(
         resume(Harness::Claude, Some("{}")),
         words(&["claude", "--continue", "--permission-mode", "plan", "--settings", "{}"])
@@ -100,6 +102,29 @@ fn a_plan_first_resume_keeps_the_plan_flag_of_the_start() {
     assert_eq!(resume(Harness::Antigravity, None), words(&["agy", "--continue", "--mode", "plan"]));
     assert_eq!(resume(Harness::OpenCode, None), words(&["opencode", "--continue"]), "the plan line is in the prompt");
     assert_eq!(resume(Harness::Pi, None), words(&["pi", "--continue"]), "the plan line is in the prompt");
+}
+
+#[test]
+fn a_resume_with_a_prompt_ends_with_it_where_the_start_puts_it() {
+    let resume =
+        |harness, hooks, mode| resume_argv(&AgentCommand::default_for(harness), harness, hooks, mode, Some(PROMPT));
+    assert_eq!(
+        resume(Harness::Claude, Some("{}"), Mode::PlanFirst),
+        words(&["claude", "--continue", "--permission-mode", "plan", "--settings", "{}", PROMPT])
+    );
+    assert_eq!(
+        resume(Harness::Codex, None, Mode::PlanFirst),
+        words(&["codex", "resume", "--last", "--sandbox", "read-only", PROMPT])
+    );
+    assert_eq!(
+        resume(Harness::OpenCode, None, Mode::Implement),
+        words(&["opencode", "--continue", "--prompt", PROMPT])
+    );
+    assert_eq!(
+        resume(Harness::Antigravity, None, Mode::PlanFirst),
+        words(&["agy", "--continue", "--mode", "plan", "--prompt-interactive", PROMPT])
+    );
+    assert_eq!(resume(Harness::Pi, None, Mode::Implement), words(&["pi", "--continue", "--", PROMPT]));
 }
 
 fn preview(mux: &StartPreview, key: SessionKey, branch: &str, from: &StartFrom) -> Vec<String> {

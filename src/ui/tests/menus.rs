@@ -177,7 +177,7 @@ fn binding_row(state: &State, screen: &str, key: Key) -> Option<(u16, Option<Hit
 fn each_visible_keybinds_entry_is_a_target_at_its_drawn_row() {
     let mut state = full_state();
     send(&mut state, KeyCode::Char('?'));
-    let screen = draw_into(&mut state, 100, 40);
+    let screen = draw_into(&mut state, 100, 44);
     let action = BINDINGS.iter().find(|b| b.keys.first() == Some(&Key::Char(','))).expect("binding").action;
     let (_, hit) = binding_row(&state, &screen, Key::Char(',')).expect("the settings entry is drawn");
     assert_eq!(hit, Some(HitTarget::Binding(action)));

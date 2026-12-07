@@ -153,7 +153,7 @@ fn tab_completes_the_fixed_words_of_each_tab() {
     );
     assert_eq!(words(&mut state, "checks:p"), ["checks:pass", "checks:pending"]);
     assert_eq!(words(&mut state, "has:"), ["has:pr", "has:session"]);
-    assert_eq!(words(&mut state, "-is:"), ["-is:fork", "-is:marked"]);
+    assert_eq!(words(&mut state, "-is:"), ["-is:behind", "-is:fork", "-is:marked"]);
     press(&mut state, code(KeyCode::Esc));
     press(&mut state, key('2'));
     press(&mut state, key('/'));
