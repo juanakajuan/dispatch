@@ -58,6 +58,58 @@ pub(super) fn draw_keybinds(frame: &mut Frame, screen: Rect, scroll: u16, hits: 
     draw_scrolled(frame, inner, entries.into_iter().map(|(line, _)| line).collect(), scroll, hits)
 }
 
+/// The command palette: the query, then the actions that match it. The
+/// selected entry is marked, and an entry that does not apply is dim. The
+/// list scrolls so the selected entry shows.
+pub(super) fn draw_palette(
+    frame: &mut Frame,
+    screen: Rect,
+    state: &State,
+    menu: &app::commands::CommandPalette,
+    hits: &mut HitMap,
+) {
+    let query = menu.query.text();
+    let entries = app::commands::entries(state, query);
+    let wanted = u16::try_from(entries.len().max(1)).unwrap_or(u16::MAX).saturating_add(2);
+    let height = height_above_footer(screen, wanted);
+    let inner = draw_box(frame, centered(screen, 72, height), " Actions ".to_string(), hits);
+    let room = usize::from(inner.width).saturating_sub(2);
+    let mut field = vec![span("› ", palette::ACCENT)];
+    if query.is_empty() {
+        field.push(span("type to find an action", palette::DIM));
+    } else {
+        let text = [span(query.to_string(), palette::ACTIVE)];
+        field.extend(field_spans(&text, menu.query.cursor(), room, palette::ACTIVE));
+    }
+    let mut lines = vec![Line::from(field), Line::raw("")];
+    let shown = usize::from(inner.height.saturating_sub(2)).max(1);
+    let at = menu.at.min(entries.len().saturating_sub(1));
+    let first = at.saturating_sub(shown - 1);
+    let keys = |b: &app::keys::Binding| app::keys::labels(b.keys);
+    let key_width = app::keys::BINDINGS.iter().map(|b| cells(&keys(b))).max().unwrap_or(0);
+    if entries.is_empty() {
+        lines.push(Line::from(span("No action matches.", palette::DIM)));
+    }
+    for (row, (i, entry)) in (2..).zip(entries.iter().enumerate().skip(first).take(shown)) {
+        let on = i == at;
+        let style = match (on, entry.applies) {
+            (true, _) => palette::ACTIVE,
+            (false, true) => palette::PLAIN,
+            (false, false) => palette::DIM,
+        };
+        let key_style = if entry.applies { palette::ACCENT } else { palette::DIM };
+        let desc = fit(entry.binding.desc, usize::from(inner.width).saturating_sub(4 + key_width));
+        lines.push(Line::from(vec![
+            span(if on { "› " } else { "  " }, palette::ACCENT),
+            span(format!("{:key_width$}  ", keys(entry.binding)), key_style),
+            span(desc, style),
+        ]));
+        let line = Rect::new(inner.x, inner.y.saturating_add(row), inner.width, 1).intersection(inner);
+        hits.targets.push((line, HitTarget::Binding(entry.binding.action)));
+    }
+    frame.render_widget(Paragraph::new(lines), inner);
+}
+
 pub(super) fn draw_settings(
     frame: &mut Frame,
     screen: Rect,
