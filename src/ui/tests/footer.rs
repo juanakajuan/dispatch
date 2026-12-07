@@ -181,7 +181,7 @@ fn overlay_footers_are_clickable_and_the_base_screen_is_not() {
     send(&mut state, KeyCode::Char('s'));
     let screen = draw_into(&mut state, 120, 40);
     for (needle, key) in [
-        ("ctrl+s to start", Key::Ctrl('s')),
+        ("enter to start", Key::Code(KeyCode::Enter)),
         ("tab to go to next field", Key::Code(KeyCode::Tab)),
         ("esc to cancel", Key::Code(KeyCode::Esc)),
     ] {
@@ -394,6 +394,7 @@ fn the_key_bar_and_the_keys_menu_write_keys_the_same_way() {
     send(&mut state, KeyCode::Char('1'));
     send(&mut state, KeyCode::Char('j'));
     send(&mut state, KeyCode::Char('s'));
+    send(&mut state, KeyCode::BackTab);
     let screen = draw_into(&mut state, 120, 40);
     assert!(screen.contains("ctrl+s to start") && !screen.contains("ctrl-s"), "{screen}");
 

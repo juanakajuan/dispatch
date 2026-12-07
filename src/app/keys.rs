@@ -1,4 +1,5 @@
 use super::batch::{mark_key, markable};
+use super::dialog::DialogField;
 use super::diff::diff_key;
 use super::feed::{observe_now, refresh_github};
 use super::list::{
@@ -356,7 +357,11 @@ pub fn footer_hints(state: &State) -> Vec<Hint> {
             hints
         }
         Focus::Message { .. } => vec![hint(enter, "send"), hint(esc, "cancel")],
-        Focus::Dialog(_) => vec![hint(Key::Ctrl('s'), "start"), hint(tab, "go to next field"), hint(esc, "cancel")],
+        Focus::Dialog(dialog) => {
+            let enter_adds_a_line = dialog.field == DialogField::Prompt;
+            let start = if enter_adds_a_line { Key::Ctrl('s') } else { enter };
+            vec![hint(start, "start"), hint(tab, "go to next field"), hint(esc, "cancel")]
+        }
         Focus::Batch(_) => {
             vec![hint(Key::Ctrl('s'), "start"), hint(Key::Char(' '), "change mode"), hint(esc, "cancel")]
         }
