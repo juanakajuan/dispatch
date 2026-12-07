@@ -459,8 +459,7 @@ fn a_pr_session_row_shows_pr_number_and_the_pr_title_and_its_pr_state() {
             checkout: crate::session::Checkout::SessionBranch,
             worktree: WorktreePath::planned(PathBuf::from("/w/orbit-pr-11")),
             state: SessionState::Running,
-            harness: crate::config::Harness::Claude,
-            mode: crate::domain::Mode::Implement,
+            ..state.sessions[&issue_key(3)].clone()
         },
     );
     send(&mut state, KeyCode::Char('3'));
@@ -483,6 +482,7 @@ fn an_archived_session_shows_under_archived_with_its_branch_work_and_age() {
         branch: BranchName::parse("docs/2-plugins").expect("branch"),
         harness: crate::config::Harness::Claude,
         mode: crate::domain::Mode::Implement,
+        model: None,
         unpushed: 2,
         uncommitted: 1,
     };

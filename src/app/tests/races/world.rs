@@ -154,6 +154,7 @@ fn started(req: &StartRequest) -> Session {
         worktree: WorktreePath::planned(PathBuf::from(format!("/w/{}", req.key))),
         harness: crate::config::Harness::Claude,
         mode: req.mode,
+        model: req.model.clone(),
         state: SessionState::Running,
     }
 }

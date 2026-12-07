@@ -10,7 +10,7 @@
 use super::git::git;
 use super::markers::{mode_from_label, mode_label};
 use crate::config::Harness;
-use crate::domain::{BranchName, IssueNumber, Mode, PrNumber, SessionKey};
+use crate::domain::{BranchName, IssueNumber, Mode, ModelName, PrNumber, SessionKey};
 use crate::proc::ProcError;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -46,6 +46,7 @@ pub struct Archive {
     pub branch: BranchName,
     pub harness: Harness,
     pub mode: Mode,
+    pub model: Option<ModelName>,
     /// Commits of the branch that were on no remote.
     pub unpushed: u32,
     /// Paths that `git status` listed.
@@ -88,14 +89,21 @@ fn parse_line(line: &str) -> Option<Archive> {
         branch: BranchName::parse(fields.get("branch")?).ok()?,
         harness: Harness::from_label(fields.get("harness")?)?,
         mode: mode_from_label(fields.get("mode")?)?,
+        model: match fields.get("model") {
+            Some(name) => Some(ModelName::parse(name).ok()?),
+            None => None,
+        },
         unpushed: fields.get("unpushed")?.parse().ok()?,
         uncommitted: fields.get("uncommitted")?.parse().ok()?,
     })
 }
 
+/// `model=` is left out for the default model, as archives made before it
+/// have none.
 fn subject(archive: &Archive) -> String {
+    let model = archive.model.as_ref().map(|m| format!(" model={m}")).unwrap_or_default();
     format!(
-        "{SUBJECT} branch={} harness={} mode={} unpushed={} uncommitted={}",
+        "{SUBJECT} branch={} harness={} mode={}{model} unpushed={} uncommitted={}",
         archive.branch.as_str(),
         archive.harness.label(),
         mode_label(archive.mode),
@@ -166,8 +174,9 @@ mod tests {
         }];
         assert_eq!(issue.branch.as_str(), "fix/142-x");
         assert_eq!(
-            (issue.harness, issue.mode, issue.unpushed, issue.uncommitted),
-            (Harness::Claude, Mode::Implement, 2, 3)
+            (issue.harness, issue.mode, issue.model.clone(), issue.unpushed, issue.uncommitted),
+            (Harness::Claude, Mode::Implement, None, 2, 3),
+            "an archive with no model= runs the default model"
         );
         let pr = got.values().find(|a| a.id.key == SessionKey::Pr(PrNumber(7))).expect("the PR archive");
         assert_eq!((pr.harness, pr.mode), (Harness::Codex, Mode::PlanFirst));
@@ -180,6 +189,7 @@ mod tests {
             branch: BranchName::parse("fork/pr-7").expect("branch"),
             harness: Harness::Pi,
             mode: Mode::PlanFirst,
+            model: Some(ModelName::parse("gpt-5.5").expect("model")),
             unpushed: 4,
             uncommitted: 0,
         };

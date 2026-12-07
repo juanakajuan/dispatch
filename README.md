@@ -37,6 +37,7 @@ To start a session, select an issue and press `s`, press Enter, or double-click 
 
 - Branch, for example `fix/142-retry-queue-drops-jobs`.
 - Mode: plan first, or implement directly.
+- Model: `default`, or a model from the list of the configured harness. For Claude the list is `opus`, `sonnet`, and `haiku`. Left, Right, and Space change it. `default` adds no flag, so the harness uses its own default model. Any other choice adds `--model <model>`. See `models` in [Config](#config).
 - Prompt. You can edit it.
 
 The dialog shows the exact commands. Press Ctrl-S (or Enter on a one-line field) to start.
@@ -226,12 +227,13 @@ The file is optional. Its path is `$XDG_CONFIG_HOME/dispatch/config.json`, or `~
   "multiplexer": "auto",
   "remove_on_merge": false,
   "archive_days": 14,
-  "saved_filters": []
+  "saved_filters": [],
+  "models": {}
 }
 ```
 
 - `detect_waiting` is on by default. dispatch passes `--settings` with five hooks to `claude`. They set a flag on the tmux window when Claude waits for you. A new window has the flag until Claude starts. Set it to `false` if the hooks conflict with yours.
-- `harness` is the agent that new sessions run: `"claude"` (the default), `"codex"`, `"opencode"`, `"antigravity"`, or `"pi"`. dispatch writes the harness of each session to `branch.<name>.dispatch-harness`, and a resume uses that value, so a change here never resumes a Claude session with Codex. A session with no value is a Claude session. dispatch also writes the mode to `branch.<name>.dispatch-mode` (`plan` or `implement`), so a resume of a plan-first session keeps the plan flag. A session with no value resumes without it.
+- `harness` is the agent that new sessions run: `"claude"` (the default), `"codex"`, `"opencode"`, `"antigravity"`, or `"pi"`. dispatch writes the harness of each session to `branch.<name>.dispatch-harness`, and a resume uses that value, so a change here never resumes a Claude session with Codex. A session with no value is a Claude session. dispatch also writes the mode to `branch.<name>.dispatch-mode` (`plan` or `implement`), so a resume of a plan-first session keeps the plan flag. A session with no value resumes without it. dispatch writes the model to `branch.<name>.dispatch-model` when you pick one, so a resume adds the same `--model <model>`. A session with no value resumes on the default model.
 - `command` is the program and its leading arguments for `harness`. dispatch appends its own arguments. The default is the program of the harness. The old key `claude_command` still loads, as `"harness": "claude"` with that command. A file with both `claude_command` and `command`, or with `claude_command` and another harness, is an error.
 
   | `harness` | Program | Start | Plan first | Resume |
@@ -252,6 +254,8 @@ The file is optional. Its path is `$XDG_CONFIG_HOME/dispatch/config.json`, or `~
 - `remove_on_merge` is off by default (`false`). When enabled, a direct `m` merge stops the session on the PR's branch and removes its worktree and branch if the worktree is clean, sits on the session branch, and has no local commits beyond the merged PR head. If the worktree has uncommitted changes or extra local commits, the session window still closes, the worktree and branch stay intact, and one toast reports both. This setting applies at once to the next direct merge.
 
 - `archive_days` is how many days an archive of a removed session stays. The default is `14`. Each start of dispatch deletes the older archives. `0` deletes all of them at the next start. The settings menu does not change this value. See [Restore an archived session](#restore-an-archived-session).
+
+- `models` sets the models that the start dialog offers, per harness, for example `{"codex": ["gpt-5.5", "gpt-5.5-mini"]}`. The dialog shows the list of the configured harness after `default`. A harness that the file does not name has its built-in list: `opus`, `sonnet`, and `haiku` for Claude, and no models for the other harnesses, because their model names change often. An empty list offers only `default`. Each name must be one word that does not start with `-`. Claude, Codex, Antigravity, and pi take `--model <model>` at the start and at a resume. The OpenCode TUI has no model flag, so a non-empty `opencode` list is an error. The settings menu does not change this field.
 
 - `saved_filters` is a list of filters, for example `["assignee:@me", "label:bug"]`. It is empty by default. Up and Down in the `/` prompt go through them in this order. A filter that is empty or only spaces is an error. The settings menu does not change this list. Edit the file, then start dispatch again.
 
@@ -307,14 +311,14 @@ A session that is running or waits for you is not removed. Press `x` to stop it 
 
 ## Restore an archived session
 
-When `D` removes a session that has work no remote has, dispatch keeps that work first. It runs `git add --all` in the worktree, and makes one commit of every file in the worktree, untracked files too, on top of the branch tip. Ignored files are not kept. The commit is under `refs/dispatch/archive/<issue>/<seconds>` (`pr-<n>` for a PR session), so `git gc` keeps it. It holds the branch name, the harness, and the mode. The toast says `Removed #N's worktree and branch, and archived its unsaved work. Filter with state:archived and press u to restore it.`
+When `D` removes a session that has work no remote has, dispatch keeps that work first. It runs `git add --all` in the worktree, and makes one commit of every file in the worktree, untracked files too, on top of the branch tip. Ignored files are not kept. The commit is under `refs/dispatch/archive/<issue>/<seconds>` (`pr-<n>` for a PR session), so `git gc` keeps it. It holds the branch name, the harness, the mode, and the model. The toast says `Removed #N's worktree and branch, and archived its unsaved work. Filter with state:archived and press u to restore it.`
 
 To see the archives, type `/state:archived` on the Sessions tab. They show in the `Archived` group at the bottom, newest first. A row shows the branch, the uncommitted files (`±N`), the commits that no remote had (`↑N`), and the age of the archive. Without `state:archived`, the tab does not list them.
 
 Press `u` on an archived row to restore it. dispatch:
 
 1. Makes the branch again at the archived tip.
-2. Writes the markers again: `dispatch-issue` or `dispatch-pr`, `dispatch-harness`, and `dispatch-mode`.
+2. Writes the markers again: `dispatch-issue` or `dispatch-pr`, `dispatch-harness`, `dispatch-mode`, and `dispatch-model`.
 3. Makes the worktree again at `.claude/worktrees/<issue>`, the same path as before.
 4. Puts back the uncommitted files, unstaged. A file that was staged comes back unstaged.
 5. Deletes the archive.

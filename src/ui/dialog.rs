@@ -6,7 +6,8 @@ use crate::app::keys::Key;
 use crate::app::mouse::{HitMap, HitTarget};
 use crate::app::scrollbar::ScrollView;
 use crate::app::{self, State, dialog::DialogField};
-use crate::domain::Mode;
+use crate::domain::{Mode, ModelName};
+use crate::session::Ask;
 use crate::session::request::Launch;
 use crossterm::event::KeyCode;
 use ratatui::Frame;
@@ -23,8 +24,7 @@ pub(super) fn preview(state: &State, dialog: &app::dialog::StartDialog) -> Vec<S
         dialog.key,
         branch.trim(),
         &dialog.from,
-        dialog.mode,
-        prompt.trim(),
+        &Ask { mode: dialog.mode, model: dialog.model.as_ref(), prompt: prompt.trim() },
         &launch,
     );
     commands
@@ -92,7 +92,10 @@ fn dialog_title(d: &app::dialog::StartDialog) -> Line<'static> {
 }
 
 /// Rows of the start dialog that are not the prompt or the "Runs" preview.
-pub(super) const DIALOG_FIXED_ROWS: u16 = 10;
+pub(super) const DIALOG_FIXED_ROWS: u16 = 13;
+/// Rows the dialog leaves clear at the bottom of the screen, so the footer
+/// hints stay in view.
+const FOOTER_ROWS: u16 = 2;
 /// The prompt input keeps at least this many rows when the preview is tall.
 pub(super) const PROMPT_MIN_ROWS: u16 = 3;
 
@@ -104,7 +107,7 @@ pub(super) fn draw_dialog(
     hits: &mut HitMap,
 ) {
     let width = screen.width.min(96);
-    let height = screen.height.min(28);
+    let height = screen.height.saturating_sub(FOOTER_ROWS).min(31);
     let area = Rect::new(
         screen.x + (screen.width - width) / 2,
         screen.y + (screen.height.saturating_sub(height)) / 2,
@@ -123,9 +126,11 @@ pub(super) fn draw_dialog(
     let run_lines = run_lines(state, d, usize::from(inner.width));
     let room = inner.height.saturating_sub(DIALOG_FIXED_ROWS + PROMPT_MIN_ROWS);
     let runs_h = u16::try_from(run_lines.len()).unwrap_or(u16::MAX).min(room);
-    let [branch_l, branch, _, mode, _, prompt_l, prompt, _, runs, error, buttons] = Layout::vertical([
+    let [branch_l, branch, _, mode, _, pick_model, _, prompt_l, prompt, _, runs, error, buttons] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(2),
         Constraint::Length(1),
         Constraint::Length(2),
         Constraint::Length(1),
@@ -153,6 +158,11 @@ pub(super) fn draw_dialog(
     frame.render_widget(Paragraph::new(field_label("Mode", focus(DialogField::Mode))), mode_l);
     hits.targets.push((mode, HitTarget::Field(DialogField::Mode)));
     draw_mode_options(frame, state, d.mode, mode_options, hits);
+    let [model_label, model_radios] =
+        Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(pick_model);
+    frame.render_widget(Paragraph::new(field_label("Model", focus(DialogField::Model))), model_label);
+    hits.targets.push((pick_model, HitTarget::Field(DialogField::Model)));
+    draw_model_options(frame, state, d, model_radios, hits);
     frame.render_widget(Paragraph::new(field_label("Prompt", focus(DialogField::Prompt))), prompt_l);
     frame.render_widget(&styled_input(&d.prompt, focus(DialogField::Prompt)), indent(prompt));
     hits.targets.push((prompt_l, HitTarget::Field(DialogField::Prompt)));
@@ -167,30 +177,50 @@ pub(super) fn draw_dialog(
     draw_buttons(frame, buttons, hits);
 }
 
-/// The two mode radios on one row, each a click target for its mode.
-pub(super) fn draw_mode_options(frame: &mut Frame, state: &State, current: Mode, row: Rect, hits: &mut HitMap) {
+/// One radio option for `value`: the on glyph when it is `current`, then `text`.
+fn radio<T: PartialEq>(state: &State, value: &T, current: &T, text: &str) -> Vec<Span<'static>> {
     let icons = state.config.icons.icons();
-    let radio = |on: bool, text: &str| -> Vec<Span<'static>> {
-        if on {
-            vec![span(format!("{} ", icons.radio_on), palette::ACCENT), Span::raw(text.to_string())]
-        } else {
-            vec![span(format!("{} {text}", icons.radio_off), palette::DIM)]
-        }
-    };
-    let mut modes = vec![Span::raw("  ")];
-    modes.extend(radio(current == Mode::PlanFirst, PLAN_FIRST));
-    modes.push(Span::raw("    "));
-    modes.extend(radio(current == Mode::Implement, IMPLEMENT));
-    frame.render_widget(Paragraph::new(Line::from(modes)), row);
-    let mut option_x = 2;
-    for (m, text) in [(Mode::PlanFirst, PLAN_FIRST), (Mode::Implement, IMPLEMENT)] {
-        let w = spans_width(&radio(current == m, text));
-        let rect = Rect::new(row.x.saturating_add(option_x), row.y, u16::try_from(w).unwrap_or(0), 1);
-        hits.targets.push((rect.intersection(row), HitTarget::Mode(m)));
-        option_x = option_x.saturating_add(u16::try_from(w + 4).unwrap_or(0));
+    if value == current {
+        vec![span(format!("{} ", icons.radio_on), palette::ACCENT), Span::raw(text.to_string())]
+    } else {
+        vec![span(format!("{} {text}", icons.radio_off), palette::DIM)]
     }
 }
 
+/// The two mode radios on one row, each a click target for its mode.
+pub(super) fn draw_mode_options(frame: &mut Frame, state: &State, current: Mode, row: Rect, hits: &mut HitMap) {
+    let options = [(Mode::PlanFirst, PLAN_FIRST), (Mode::Implement, IMPLEMENT)]
+        .map(|(mode, text)| (radio(state, &mode, &current, text), HitTarget::Mode(mode)));
+    draw_radios(frame, row, hits, options.into());
+}
+
+/// One radio per model on one row, `default` first, each a click target
+/// for its index in `model_choices`.
+fn draw_model_options(frame: &mut Frame, state: &State, d: &app::dialog::StartDialog, row: Rect, hits: &mut HitMap) {
+    let options = d.model_choices().enumerate().map(|(index, choice)| {
+        let text = choice.map_or(DEFAULT_MODEL, ModelName::as_str);
+        (radio(state, &choice, &d.model.as_ref(), text), HitTarget::Model(index))
+    });
+    draw_radios(frame, row, hits, options.collect());
+}
+
+/// Radio options on one row, 4 cells apart, each a click target.
+fn draw_radios(frame: &mut Frame, row: Rect, hits: &mut HitMap, options: Vec<(Vec<Span<'static>>, HitTarget)>) {
+    let mut spans = vec![Span::raw("  ")];
+    let mut option_x: u16 = 2;
+    for (option, target) in options {
+        let w = u16::try_from(spans_width(&option)).unwrap_or(u16::MAX);
+        let rect = Rect::new(row.x.saturating_add(option_x), row.y, w, 1);
+        hits.targets.push((rect.intersection(row), target));
+        option_x = option_x.saturating_add(w).saturating_add(4);
+        spans.extend(option);
+        spans.push(Span::raw("    "));
+    }
+    frame.render_widget(Paragraph::new(Line::from(spans)), row);
+}
+
+/// The Model row's first choice: the harness's own model, with no flag.
+const DEFAULT_MODEL: &str = "default";
 const PLAN_FIRST: &str = "Plan first, then wait for approval";
 const IMPLEMENT: &str = "Implement directly";
 

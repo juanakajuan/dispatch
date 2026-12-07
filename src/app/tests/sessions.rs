@@ -58,6 +58,17 @@ fn a_resume_of_a_plan_first_session_says_it_keeps_plan_mode() {
 }
 
 #[test]
+fn a_resume_says_it_keeps_the_model_of_the_start() {
+    let (mut state, _) = app();
+    let mut exited = session(3, SessionState::Exited);
+    exited.harness = Harness::Codex;
+    exited.model = crate::domain::ModelName::parse("gpt-5.5").ok();
+    state.sessions.insert(issue_key(3), exited);
+    press(&mut state, key('a'));
+    assert_eq!(state.toast.as_ref().map(Toast::text), Some("Resuming #3 with codex resume --last --model gpt-5.5…"));
+}
+
+#[test]
 fn a_resume_keeps_a_claude_session_on_claude_when_the_config_changes() {
     let (mut state, _) = app();
     state.config.harness = Harness::Codex;

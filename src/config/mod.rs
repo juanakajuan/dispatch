@@ -17,21 +17,25 @@
 //!   "multiplexer": "auto",
 //!   "remove_on_merge": false,
 //!   "archive_days": 14,
-//!   "saved_filters": ["assignee:@me", "label:bug"]
+//!   "saved_filters": ["assignee:@me", "label:bug"],
+//!   "models": {"codex": ["gpt-5.5"]}
 //! }
 //! ```
 //!
 //! `harness` is `claude`, `codex`, `opencode`, `antigravity`, or `pi`.
 //! `command` is the program and leading args for that harness, and its default is the
 //! harness's own program. The old `claude_command` key still loads, as
-//! `"harness": "claude"` with that command.
+//! `"harness": "claude"` with that command. `models` lists the models the
+//! start dialog offers, per harness (see `models`).
 
 mod command;
 pub mod harness;
+mod models;
 pub mod settings;
 
 pub use command::AgentCommand;
 pub use harness::Harness;
+pub use models::Models;
 
 use crate::glyphs::IconSet;
 use serde::Deserialize;
@@ -134,6 +138,9 @@ pub struct Config {
     /// Filters that `Up` and `Down` put in the `/` prompt, in file order.
     /// Each one has text. The settings menu does not edit them.
     pub saved_filters: Vec<String>,
+    /// The start dialog's models for each harness the file names. Read it
+    /// with `Config::models`, which falls back to the built-in list.
+    pub models: Models,
 }
 
 impl Default for Config {
@@ -148,6 +155,7 @@ impl Default for Config {
             remove_on_merge: RemoveOnMerge::default(),
             archive_days: 14,
             saved_filters: Vec::new(),
+            models: Models::new(),
         }
     }
 }
@@ -178,6 +186,12 @@ pub enum ConfigError {
     /// Two keys that cannot both be set.
     Conflict(&'static str),
     BlankSavedFilter,
+    BadModel {
+        harness: Harness,
+        error: crate::domain::ModelNameError,
+    },
+    /// A `models` list for a harness that can not take one.
+    NoModelFlag(Harness),
     Write {
         path: PathBuf,
         source: std::io::Error,
@@ -193,6 +207,13 @@ impl fmt::Display for ConfigError {
             ConfigError::BadCommand(why) => write!(f, "invalid config: command {why}"),
             ConfigError::Conflict(why) => write!(f, "invalid config: {why}"),
             ConfigError::BlankSavedFilter => f.write_str("invalid config: saved_filters has an empty filter"),
+            ConfigError::BadModel { harness, error } => {
+                write!(f, "invalid config: models.{}: {error}", harness.label())
+            }
+            ConfigError::NoModelFlag(harness) => {
+                let h = harness.label();
+                write!(f, "invalid config: models.{h}: {h} takes no --model flag")
+            }
             ConfigError::Write { path, source } => write!(f, "cannot write {}: {source}", path.display()),
             ConfigError::NoConfigDir => f.write_str("cannot save: neither XDG_CONFIG_HOME nor HOME is set"),
         }
@@ -216,6 +237,7 @@ struct ConfigFile {
     remove_on_merge: Option<RemoveOnMerge>,
     archive_days: Option<u32>,
     saved_filters: Option<Vec<String>>,
+    models: Option<std::collections::BTreeMap<Harness, Vec<String>>>,
 }
 
 /// Pure: config text to `Config`. `path` only labels errors.
@@ -256,6 +278,9 @@ pub fn parse(text: &str, path: &Path) -> Result<Config, ConfigError> {
             return Err(ConfigError::BlankSavedFilter);
         }
         config.saved_filters = filters;
+    }
+    if let Some(models) = file.models {
+        config.models = models::parse(models)?;
     }
     Ok(config)
 }

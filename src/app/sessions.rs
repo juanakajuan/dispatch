@@ -119,12 +119,13 @@ pub(super) fn start_key(state: &mut State) -> Vec<Cmd> {
         Ok(StartAction::Goto(key)) => goto_session(state, key),
         Ok(StartAction::IssueDialog(n)) => {
             if let Some(issue) = state.issues.items.iter().find(|i| i.number == n) {
-                state.focus = Focus::Dialog(Box::new(open_dialog(issue)));
+                state.focus = Focus::Dialog(Box::new(open_dialog(issue, state.config.models(state.config.harness))));
             }
         }
         Ok(StartAction::PrDialog { pr, branch, from }) => {
             if let Some(pr) = state.prs.items.iter().find(|p| p.number == pr) {
-                state.focus = Focus::Dialog(Box::new(open_pr_dialog(pr, &branch, from)));
+                let models = state.config.models(state.config.harness);
+                state.focus = Focus::Dialog(Box::new(open_pr_dialog(pr, &branch, from, models)));
             }
         }
         Err(StartBlocked::NoRow) => {}
@@ -141,7 +142,7 @@ pub(super) fn begin_start(state: &mut State, req: StartRequest) -> Cmd {
     if let SessionKey::Issue(n) = req.key {
         state.marked.remove(&n);
     }
-    Cmd::Job(Job::Write(WriteJob::Start(req, Launch::from_config(&state.config))))
+    Cmd::Job(Job::Write(WriteJob::Start(Box::new(req), Launch::from_config(&state.config))))
 }
 
 pub(super) fn goto_session(state: &mut State, key: SessionKey) {
@@ -153,7 +154,7 @@ pub(super) fn attach_key(state: &mut State) -> Vec<Cmd> {
         no_session(state);
         return Vec::new();
     };
-    let (key, harness, mode) = (session.key, session.harness, session.mode);
+    let (key, harness, mode, model) = (session.key, session.harness, session.mode, session.model.clone());
     if session.state.is_live() {
         vec![Cmd::Attach { key, to: AttachTo::Claude }]
     } else if harness.has_transcript() && !state.transcripts.contains_key(&key) {
@@ -161,7 +162,7 @@ pub(super) fn attach_key(state: &mut State) -> Vec<Cmd> {
         Vec::new()
     } else {
         let launch = Launch::for_session(&state.config, harness);
-        toast::info(state, format!("Resuming {key} with {}…", launch.resume_words(mode)));
+        toast::info(state, format!("Resuming {key} with {}…", launch.resume_words(mode, model.as_ref())));
         vec![Cmd::Job(Job::Write(WriteJob::Resume(key, launch, None)))]
     }
 }
@@ -170,14 +171,15 @@ pub(super) fn attach_key(state: &mut State) -> Vec<Cmd> {
 /// as after a start whose Claude never ran. Only Claude has a transcript to
 /// tell, so another harness always resumes.
 pub(super) fn start_again(state: &mut State, key: SessionKey) {
+    let models = state.config.models(state.config.harness);
     let dialog = match key {
-        SessionKey::Issue(n) => state.issues.items.iter().find(|i| i.number == n).map(open_dialog),
+        SessionKey::Issue(n) => state.issues.items.iter().find(|i| i.number == n).map(|i| open_dialog(i, models)),
         SessionKey::Pr(n) => state
             .prs
             .items
             .iter()
             .find(|p| p.number == n)
-            .and_then(|pr| head_start(pr).ok().map(|(branch, from)| open_pr_dialog(pr, &branch, from))),
+            .and_then(|pr| head_start(pr).ok().map(|(branch, from)| open_pr_dialog(pr, &branch, from, models))),
     };
     if let Some(dialog) = dialog {
         state.focus = Focus::Dialog(Box::new(dialog));

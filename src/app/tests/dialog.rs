@@ -57,7 +57,7 @@ fn confirm_starts_once_and_a_second_s_emits_no_start() {
 fn enter_confirms_on_the_branch_field_but_adds_a_newline_in_the_prompt() {
     let (mut state, _) = app();
     press(&mut state, key('s'));
-    for _ in 0..2 {
+    for _ in 0..3 {
         press(&mut state, code(KeyCode::Tab));
     }
     assert_eq!(dialog(&state).field, DialogField::Prompt);
@@ -205,4 +205,60 @@ fn confirm_after_a_fix_session_took_the_issue_starts_nothing_and_goes_to_it() {
     assert!(matches!(state.focus, Focus::List));
     assert_eq!(selected_row(&state), Some(RowKey::Session(issue_key(3))));
     assert_eq!(toast(&state), "#3 is already starting.");
+}
+
+fn model_of(state: &State) -> Option<&str> {
+    dialog(state).model.as_ref().map(crate::domain::ModelName::as_str)
+}
+
+#[test]
+fn the_model_row_cycles_default_then_the_harness_list_and_reaches_the_request() {
+    let (mut state, _) = app();
+    press(&mut state, key('s'));
+    press(&mut state, code(KeyCode::BackTab));
+    press(&mut state, code(KeyCode::BackTab));
+    assert_eq!(dialog(&state).field, DialogField::Model);
+    assert_eq!(model_of(&state), None, "default first, with no flag");
+    press(&mut state, code(KeyCode::Right));
+    assert_eq!(model_of(&state), Some("opus"));
+    press(&mut state, key(' '));
+    assert_eq!(model_of(&state), Some("sonnet"));
+    press(&mut state, code(KeyCode::Left));
+    press(&mut state, code(KeyCode::Left));
+    assert_eq!(model_of(&state), None);
+    press(&mut state, code(KeyCode::Left));
+    assert_eq!(model_of(&state), Some("haiku"), "left from default wraps to the end");
+    let cmds = press(&mut state, ctrl('s'));
+    assert_eq!(starts(&cmds)[0].model.as_ref().map(crate::domain::ModelName::as_str), Some("haiku"));
+}
+
+#[test]
+fn the_model_row_offers_the_configured_list_and_a_harness_with_none_offers_only_default() {
+    let (mut state, _) = app();
+    state.config =
+        crate::config::parse(r#"{"harness":"codex","models":{"codex":["gpt-5.5"]}}"#, std::path::Path::new("c"))
+            .expect("config");
+    press(&mut state, key('s'));
+    let names: Vec<_> = dialog(&state).models.iter().map(|m| m.as_str().to_string()).collect();
+    assert_eq!(names, ["gpt-5.5"]);
+    press(&mut state, code(KeyCode::Esc));
+    state.config = crate::config::parse(r#"{"harness":"opencode"}"#, std::path::Path::new("c")).expect("config");
+    press(&mut state, key('s'));
+    assert!(dialog(&state).models.is_empty());
+    let Focus::Dialog(d) = &mut state.focus else { panic!("dialog") };
+    d.field = DialogField::Model;
+    press(&mut state, code(KeyCode::Right));
+    assert_eq!(model_of(&state), None, "default is the only choice");
+}
+
+#[test]
+fn clicking_a_model_option_picks_it_and_focuses_model() {
+    let (mut state, now) = dialog_with(vec![
+        (Rect::new(0, 3, 10, 1), HitTarget::Model(0)),
+        (Rect::new(12, 3, 10, 1), HitTarget::Model(2)),
+    ]);
+    press(&mut state, click(13, 3, now));
+    assert_eq!((model_of(&state), dialog(&state).field), (Some("sonnet"), DialogField::Model));
+    press(&mut state, click(1, 3, now));
+    assert_eq!(model_of(&state), None);
 }

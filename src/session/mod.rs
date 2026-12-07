@@ -1,9 +1,10 @@
 //! Session truth lives in git and the multiplexer, never in a dispatch file:
 //!
 //! - `git worktree list`: which worktrees exist, and their branch
-//! - `git config branch.<b>.dispatch-issue`, `dispatch-harness`, and
-//!   `dispatch-mode`: which branches dispatch made, for which issue, which
-//!   agent runs on them, and whether it plans first
+//! - `git config branch.<b>.dispatch-issue`, `dispatch-harness`,
+//!   `dispatch-mode`, and `dispatch-model`: which branches dispatch made, for
+//!   which issue, which agent runs on them, whether it plans first, and on
+//!   which model
 //! - tmux window option `@dispatch-worktree` (and `@dispatch-waiting`): which
 //!   window runs the agent in which worktree
 //!
@@ -40,11 +41,11 @@ mod worktree;
 
 pub use archive::{ArchiveId, Archives};
 pub use diff::Diff;
-pub use start_argv::StartPreview;
+pub use start_argv::{Ask, StartPreview};
 pub use work::{Push, Work, Works, rebase_prompt};
 
 use crate::config::{Harness, Multiplexer};
-use crate::domain::{BranchName, CommitOid, Mode, OriginRef, SessionKey, WorktreePath};
+use crate::domain::{BranchName, CommitOid, Mode, ModelName, OriginRef, SessionKey, WorktreePath};
 use error::{SessionError, SetupError, StartWarning};
 use mux::{Backend, MuxEnv, Repo, detect_mux, each_backend};
 use request::{Launch, StartRequest};
@@ -65,6 +66,9 @@ pub struct Session {
     /// From `dispatch-mode`. A resume keeps it. Implement when the branch
     /// has none.
     pub mode: Mode,
+    /// From `dispatch-model`. A resume keeps it. `None` runs the harness's
+    /// default model.
+    pub model: Option<ModelName>,
     pub state: SessionState,
 }
 

@@ -13,6 +13,7 @@ fn archive(n: u32, second: i64) -> Archive {
         branch: BranchName::parse(&format!("fix/{n}-x")).expect("branch"),
         harness: crate::config::Harness::Codex,
         mode: crate::domain::Mode::PlanFirst,
+        model: None,
         unpushed: 2,
         uncommitted: 1,
     }

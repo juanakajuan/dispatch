@@ -5,7 +5,7 @@ use super::start_argv::agent_argv;
 use super::worktree::worktree_dir_for;
 use super::{Session, Sessions, git};
 use crate::config::{AgentCommand, Harness};
-use crate::domain::{BranchName, Mode, OriginRef, RepoSlug, SessionKey, WorktreePath};
+use crate::domain::{BranchName, Mode, ModelName, OriginRef, RepoSlug, SessionKey, WorktreePath};
 use std::path::PathBuf;
 
 /// Everything `plan_start` needs. Gathered by `observe_for_start`.
@@ -60,9 +60,10 @@ pub(super) enum Step {
     AddWorktree { dir: PathBuf, branch: BranchName, from: Option<OriginRef> },
     /// `git config branch.<b>.dispatch-issue N` (or `dispatch-pr N`) and
     /// `git config branch.<b>.dispatch-harness <harness>`, and
-    /// `git config branch.<b>.dispatch-mode <mode>`.
+    /// `git config branch.<b>.dispatch-mode <mode>`, and
+    /// `git config branch.<b>.dispatch-model <model>` (unset for `None`).
     /// Overwrites, so running it twice is harmless.
-    Mark { branch: BranchName, key: SessionKey, harness: Harness, mode: Mode },
+    Mark { branch: BranchName, key: SessionKey, harness: Harness, mode: Mode, model: Option<ModelName> },
     /// `Mux::open` with the harness's argv.
     OpenWindow { dir: WorktreePath, argv: Vec<String> },
 }
@@ -95,9 +96,15 @@ pub(super) fn plan_start(
     let target = worktree_dir_for(&layout.repo_root, req.key);
     let open = |dir: WorktreePath| Step::OpenWindow {
         dir,
-        argv: agent_argv(&layout.command, layout.harness, layout.hooks, req.mode, &req.prompt),
+        argv: agent_argv(&layout.command, layout.harness, layout.hooks, req.mode, req.model.as_ref(), &req.prompt),
     };
-    let mark = |branch: BranchName| Step::Mark { branch, key: req.key, harness: layout.harness, mode: req.mode };
+    let mark = |branch: BranchName| Step::Mark {
+        branch,
+        key: req.key,
+        harness: layout.harness,
+        mode: req.mode,
+        model: req.model.clone(),
+    };
     let add = |branch: BranchName, from: Option<OriginRef>| Step::AddWorktree { dir: target.clone(), branch, from };
     let planned = WorktreePath::planned(target.clone());
 

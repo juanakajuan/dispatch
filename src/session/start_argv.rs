@@ -8,7 +8,15 @@ use super::mux::Backend;
 use super::request::{Launch, StartFrom};
 use super::worktree::WORKTREES_DIR;
 use crate::config::{AgentCommand, Harness};
-use crate::domain::{BranchName, Mode, OriginRef, SessionKey};
+use crate::domain::{BranchName, Mode, ModelName, OriginRef, SessionKey};
+
+/// What the agent is asked to do: the dialog's mode, model, and prompt.
+#[derive(Clone, Copy, Debug)]
+pub struct Ask<'a> {
+    pub mode: Mode,
+    pub model: Option<&'a ModelName>,
+    pub prompt: &'a str,
+}
 
 /// The start dialog's "Runs" preview.
 #[derive(Clone, Debug)]
@@ -25,8 +33,7 @@ impl StartPreview {
         key: SessionKey,
         branch: &str,
         from: &StartFrom,
-        mode: Mode,
-        prompt: &str,
+        ask: &Ask<'_>,
         launch: &Launch,
     ) -> Vec<Vec<String>> {
         let dir = format!("{}/{}", WORKTREES_DIR, key.dir_name());
@@ -54,7 +61,10 @@ impl StartPreview {
             ),
             _ => None,
         };
-        fetch.into_iter().chain([create, agent_argv(&launch.command, launch.harness, hooks, mode, prompt)]).collect()
+        fetch
+            .into_iter()
+            .chain([create, agent_argv(&launch.command, launch.harness, hooks, ask.mode, ask.model, ask.prompt)])
+            .collect()
     }
 
     #[cfg(test)]
@@ -82,16 +92,18 @@ const PLAN_FIRST_LINE: &str = "Plan first. Do not change any files until I appro
 /// shell string, so the prompt needs no quoting (tmux execs multi-arg
 /// commands directly, without `sh -c`). Only a harness that takes the
 /// waiting hooks gets them. pi gets `--` before the prompt, because it
-/// reads a prompt that starts with `-` as an option.
+/// reads a prompt that starts with `-` as an option. A `model` goes first,
+/// as the harness's model flag; a harness with no flag gets none.
 pub(super) fn agent_argv(
     command: &AgentCommand,
     harness: Harness,
     hooks: Option<&str>,
     mode: Mode,
+    model: Option<&ModelName>,
     prompt: &str,
 ) -> Vec<String> {
     let plan = mode == Mode::PlanFirst;
-    let tail: Vec<String> = match harness {
+    let body: Vec<String> = match harness {
         Harness::Claude => {
             let mut tail = Vec::new();
             if plan {
@@ -128,14 +140,24 @@ pub(super) fn agent_argv(
             vec!["--".to_string(), prompt]
         }
     };
+    let mut tail = model_args(harness, model);
+    tail.extend(body);
     command.argv(&tail)
 }
 
+/// `--model <model>`, or nothing for no model or a harness with no flag.
+fn model_args(harness: Harness, model: Option<&ModelName>) -> Vec<String> {
+    match (harness.model_flag(), model) {
+        (Some(flag), Some(model)) => vec![flag.to_string(), model.as_str().to_string()],
+        _ => Vec::new(),
+    }
+}
+
 impl Launch {
-    /// What a resume in `mode` runs, as one line for a toast. The waiting
-    /// hooks JSON is left out.
-    pub fn resume_words(&self, mode: Mode) -> String {
-        resume_argv(&self.command, self.harness, None, mode, None).join(" ")
+    /// What a resume in `mode` on `model` runs, as one line for a toast. The
+    /// waiting hooks JSON is left out.
+    pub fn resume_words(&self, mode: Mode, model: Option<&ModelName>) -> String {
+        resume_argv(&self.command, self.harness, None, mode, model, None).join(" ")
     }
 }
 
@@ -143,18 +165,23 @@ impl Launch {
 /// plan flag of the start when the session plans first. A harness with no
 /// plan flag gets none: its conversation already starts with the plan line.
 /// A `prompt` goes where `agent_argv` puts the start prompt, and the
-/// conversation continues with it as the next message.
+/// conversation continues with it as the next message. The `model` of the
+/// start goes right after the resume words: without it the agent resumes on
+/// its default model.
 pub(super) fn resume_argv(
     command: &AgentCommand,
     harness: Harness,
     hooks: Option<&str>,
     mode: Mode,
+    model: Option<&ModelName>,
     prompt: Option<&str>,
 ) -> Vec<String> {
     let plan = mode == Mode::PlanFirst;
+    let model = model_args(harness, model);
     let tail: Vec<String> = match harness {
         Harness::Claude => {
             let mut tail = vec!["--continue".to_string()];
+            tail.extend(model);
             if plan {
                 tail.extend(["--permission-mode", "plan"].map(String::from));
             }
@@ -166,6 +193,7 @@ pub(super) fn resume_argv(
         }
         Harness::Codex => {
             let mut tail = ["resume", "--last"].map(String::from).to_vec();
+            tail.extend(model);
             if plan {
                 tail.extend(["--sandbox", "read-only"].map(String::from));
             }
@@ -174,6 +202,7 @@ pub(super) fn resume_argv(
         }
         Harness::Antigravity => {
             let mut tail = vec!["--continue".to_string()];
+            tail.extend(model);
             if plan {
                 tail.extend(["--mode", "plan"].map(String::from));
             }
@@ -182,11 +211,13 @@ pub(super) fn resume_argv(
         }
         Harness::OpenCode => {
             let mut tail = vec!["--continue".to_string()];
+            tail.extend(model);
             tail.extend(prompt.into_iter().flat_map(|p| ["--prompt", p]).map(String::from));
             tail
         }
         Harness::Pi => {
             let mut tail = vec!["--continue".to_string()];
+            tail.extend(model);
             tail.extend(prompt.into_iter().flat_map(|p| ["--", p]).map(String::from));
             tail
         }

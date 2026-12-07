@@ -15,6 +15,7 @@ fn sessions(branches: &[(u32, &str)]) -> Sessions {
                 worktree: wp(&format!("/w/{n}")),
                 harness: crate::config::Harness::Claude,
                 mode: crate::domain::Mode::Implement,
+                model: None,
                 state: SessionState::Running,
             };
             (s.key, s)

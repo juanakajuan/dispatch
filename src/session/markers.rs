@@ -1,11 +1,12 @@
 //! `git config branch.<b>.dispatch-*`: what dispatch keeps on a branch.
 //! `dispatch-issue <n>` marks an issue session, `dispatch-pr <n>` a PR
-//! session, `dispatch-harness <label>` the harness the session runs, and
-//! `dispatch-mode plan` a session that started as plan first.
+//! session, `dispatch-harness <label>` the harness the session runs,
+//! `dispatch-mode plan` a session that started as plan first, and
+//! `dispatch-model <name>` the model it started on.
 
 use super::git::git;
 use crate::config::Harness;
-use crate::domain::{BranchName, IssueNumber, Mode, PrNumber, SessionKey};
+use crate::domain::{BranchName, IssueNumber, Mode, ModelName, PrNumber, SessionKey};
 use crate::proc::ProcError;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -21,12 +22,17 @@ pub(super) type Harnesses = BTreeMap<BranchName, Harness>;
 /// branch without one implements.
 pub(super) type Modes = BTreeMap<BranchName, Mode>;
 
+/// branch -> model, from `dispatch-model`. A branch without one runs the
+/// harness's default model.
+pub(super) type Models = BTreeMap<BranchName, ModelName>;
+
 /// Everything dispatch keeps on a branch in `.git/config`.
 #[derive(Debug, Default)]
 pub(super) struct Marked {
     pub sessions: Markers,
     pub harnesses: Harnesses,
     pub modes: Modes,
+    pub models: Models,
 }
 
 /// The `dispatch-mode` value.
@@ -42,7 +48,7 @@ pub(super) fn mode_from_label(label: &str) -> Option<Mode> {
 }
 
 pub(super) fn list_markers(root: &Path) -> Result<Marked, ProcError> {
-    match git(root, ["config", "--get-regexp", r"^branch\..*\.dispatch-(issue|pr|harness|mode)$"]) {
+    match git(root, ["config", "--get-regexp", r"^branch\..*\.dispatch-(issue|pr|harness|mode|model)$"]) {
         Ok(t) => Ok(parse_markers(&t)),
         Err(e) if e.exit_code() == Some(1) => Ok(Marked::default()),
         Err(e) => Err(e),
@@ -65,6 +71,12 @@ fn parse_markers(text: &str) -> Marked {
         if let Some(b) = rest.strip_suffix(".dispatch-harness") {
             if let (Ok(branch), Some(harness)) = (BranchName::parse(b), Harness::from_label(value)) {
                 marked.harnesses.insert(branch, harness);
+            }
+            continue;
+        }
+        if let Some(b) = rest.strip_suffix(".dispatch-model") {
+            if let (Ok(branch), Ok(model)) = (BranchName::parse(b), ModelName::parse(value)) {
+                marked.models.insert(branch, model);
             }
             continue;
         }
@@ -105,6 +117,23 @@ pub(super) fn set_harness(root: &Path, branch: &BranchName, harness: Harness) ->
 pub(super) fn set_mode(root: &Path, branch: &BranchName, mode: Mode) -> Result<(), ProcError> {
     let key = format!("branch.{}.dispatch-mode", branch.as_str());
     git(root, ["config".to_string(), key, mode_label(mode).to_string()]).map(|_| ())
+}
+
+/// The exit code of `git config --unset` for a key that is not set: the
+/// state an unset wants. <https://git-scm.com/docs/git-config#_description>
+const UNSET_KEY_MISSING: i32 = 5;
+
+/// Sets `dispatch-model`, or unsets it for the default model, so a branch
+/// started again on the default model does not keep an old one.
+pub(super) fn set_model(root: &Path, branch: &BranchName, model: Option<&ModelName>) -> Result<(), ProcError> {
+    let key = format!("branch.{}.dispatch-model", branch.as_str());
+    match model {
+        Some(model) => git(root, ["config".to_string(), key, model.as_str().to_string()]).map(|_| ()),
+        None => match git(root, ["config".to_string(), "--unset".to_string(), key]) {
+            Err(e) if e.exit_code() == Some(UNSET_KEY_MISSING) => Ok(()),
+            done => done.map(|_| ()),
+        },
+    }
 }
 
 #[cfg(test)]
@@ -168,6 +197,30 @@ mod tests {
         assert_eq!(marked.modes.len(), 2);
         assert_eq!(marked.modes[&branch("fix/1-a")], Mode::PlanFirst);
         assert_eq!(marked.modes[&branch("fix/2-b")], Mode::Implement);
+    }
+
+    #[test]
+    fn model_markers_parse_and_bad_values_are_dropped() {
+        let text = "branch.fix/1-a.dispatch-model opus\n\
+                    branch.fix/2-b.dispatch-model --help\n\
+                    branch.fix/3-c.dispatch-model anthropic/claude-opus-5-5\n";
+        let marked = parse_markers(text);
+        assert!(marked.sessions.is_empty() && marked.modes.is_empty());
+        assert_eq!(marked.models.len(), 2);
+        assert_eq!(marked.models[&branch("fix/1-a")].as_str(), "opus");
+        assert_eq!(marked.models[&branch("fix/3-c")].as_str(), "anthropic/claude-opus-5-5");
+    }
+
+    #[test]
+    fn set_model_writes_the_name_and_the_default_unsets_it() {
+        fake::install(|line| if line.contains("--unset") { Err(fake::fail("git", 5, "")) } else { Ok(String::new()) });
+        let opus = ModelName::parse("opus").expect("model");
+        set_model(Path::new("/"), &branch("fix/1-a"), Some(&opus)).expect("ok");
+        set_model(Path::new("/"), &branch("fix/2-b"), None).expect("an unset key is the state wanted");
+        assert_eq!(
+            fake::calls(),
+            ["git config branch.fix/1-a.dispatch-model opus", "git config --unset branch.fix/2-b.dispatch-model"]
+        );
     }
 
     #[test]

@@ -128,10 +128,14 @@ fn ctrl_s_in_a_pr_dialog_starts_a_session_keyed_by_the_pr() {
     let (mut state, _) = app();
     on_pr(&mut state, 11);
     press(&mut state, key('s'));
+    let Focus::Dialog(d) = &mut state.focus else { panic!("dialog") };
+    d.field = DialogField::Model;
+    press(&mut state, code(KeyCode::Right));
     let cmds = press(&mut state, ctrl('s'));
     let reqs = starts(&cmds);
     assert_eq!(reqs.len(), 1);
     assert_eq!((reqs[0].key, reqs[0].branch.as_str(), &reqs[0].from), (pr_key(11), "other", &StartFrom::Origin));
+    assert_eq!(reqs[0].model.as_ref().map(crate::domain::ModelName::as_str), Some("opus"), "a PR dialog has the row");
     assert!(reqs[0].prompt.contains("`gh pr view 11 --comments`") && reqs[0].prompt.contains("`gh pr diff 11`"));
     assert!(state.starting.contains(&pr_key(11)));
     assert!(state.marked.is_empty());
