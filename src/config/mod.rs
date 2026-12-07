@@ -17,7 +17,8 @@
 //!   "multiplexer": "auto",
 //!   "remove_on_merge": false,
 //!   "archive_days": 14,
-//!   "saved_filters": ["assignee:@me", "label:bug"]
+//!   "saved_filters": ["assignee:@me", "label:bug"],
+//!   "prices": { "claude-opus-5-5": { "input": 5, "output": 25, "cache_read": 0.5, "cache_write": 6.25 } }
 //! }
 //! ```
 //!
@@ -28,6 +29,7 @@
 
 mod command;
 pub mod harness;
+pub mod prices;
 pub mod settings;
 
 pub use command::AgentCommand;
@@ -134,6 +136,9 @@ pub struct Config {
     /// Filters that `Up` and `Down` put in the `/` prompt, in file order.
     /// Each one has text. The settings menu does not edit them.
     pub saved_filters: Vec<String>,
+    /// Dollars per million tokens, by model. A session whose models all have
+    /// a price shows its cost. The settings menu does not edit them.
+    pub prices: prices::Prices,
 }
 
 impl Default for Config {
@@ -148,6 +153,7 @@ impl Default for Config {
             remove_on_merge: RemoveOnMerge::default(),
             archive_days: 14,
             saved_filters: Vec::new(),
+            prices: prices::Prices::default(),
         }
     }
 }
@@ -178,6 +184,10 @@ pub enum ConfigError {
     /// Two keys that cannot both be set.
     Conflict(&'static str),
     BlankSavedFilter,
+    BadPrice {
+        model: String,
+        field: &'static str,
+    },
     Write {
         path: PathBuf,
         source: std::io::Error,
@@ -193,6 +203,9 @@ impl fmt::Display for ConfigError {
             ConfigError::BadCommand(why) => write!(f, "invalid config: command {why}"),
             ConfigError::Conflict(why) => write!(f, "invalid config: {why}"),
             ConfigError::BlankSavedFilter => f.write_str("invalid config: saved_filters has an empty filter"),
+            ConfigError::BadPrice { model, field } => {
+                write!(f, "invalid config: prices.{model}.{field} must be a dollar amount with at most 6 decimals")
+            }
             ConfigError::Write { path, source } => write!(f, "cannot write {}: {source}", path.display()),
             ConfigError::NoConfigDir => f.write_str("cannot save: neither XDG_CONFIG_HOME nor HOME is set"),
         }
@@ -216,6 +229,7 @@ struct ConfigFile {
     remove_on_merge: Option<RemoveOnMerge>,
     archive_days: Option<u32>,
     saved_filters: Option<Vec<String>>,
+    prices: Option<std::collections::BTreeMap<String, prices::PriceFile>>,
 }
 
 /// Pure: config text to `Config`. `path` only labels errors.
@@ -256,6 +270,9 @@ pub fn parse(text: &str, path: &Path) -> Result<Config, ConfigError> {
             return Err(ConfigError::BlankSavedFilter);
         }
         config.saved_filters = filters;
+    }
+    if let Some(file) = file.prices {
+        config.prices = prices::parse(file)?;
     }
     Ok(config)
 }

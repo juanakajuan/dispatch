@@ -284,7 +284,13 @@ pub(super) fn row_parts(state: &State, key: RowKey, now: jiff::Timestamp, icons:
                 .or_else(|| session.map(|s| vec![span(s.branch.as_str().to_string(), palette::DIM)]))
                 .unwrap_or_else(|| vec![span("creating worktree…", palette::STARTING)]);
             let age = state.transcripts.get(&n).map(|t| age(t.active_at, now)).unwrap_or_default();
-            let work = state.work.get(&n).map(|w| work_spans(*w, icons)).unwrap_or_default();
+            let mut work = state.work.get(&n).map(|w| work_spans(*w, icons)).unwrap_or_default();
+            if let Some(meter) = super::usage::meter(state, n, now) {
+                if !work.is_empty() {
+                    work.push(Span::raw(" "));
+                }
+                work.push(span(meter, palette::DIM));
+            }
             RowParts { work, ..RowParts::new(glyph, name, summary, age) }
         }
         RowKey::Archive(id) => archive_parts(state, id, now, icons),

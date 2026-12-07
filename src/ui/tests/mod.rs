@@ -39,6 +39,7 @@ mod screen;
 mod scroll;
 mod scrollbar;
 mod text;
+mod usage;
 
 pub(super) fn full_state() -> State {
     let (mut state, _) =
