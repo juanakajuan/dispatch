@@ -71,6 +71,17 @@ fn enter_confirms_on_the_branch_field_but_adds_a_newline_in_the_prompt() {
 }
 
 #[test]
+fn the_start_hint_names_enter_except_in_the_prompt() {
+    let (mut state, _) = app();
+    press(&mut state, key('s'));
+    let start = |s: &State| footer_hints(s).into_iter().find(|h| h.desc == "start").map(|h| h.key);
+    assert_eq!(start(&state), Some(Key::Code(KeyCode::Enter)));
+    press(&mut state, code(KeyCode::BackTab));
+    assert_eq!(dialog(&state).field, DialogField::Prompt);
+    assert_eq!(start(&state), Some(Key::Ctrl('s')));
+}
+
+#[test]
 fn dialog_mode_toggles_and_reaches_the_request() {
     let (mut state, _) = app();
     press(&mut state, key('s'));
