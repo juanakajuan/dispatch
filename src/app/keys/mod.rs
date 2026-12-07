@@ -1,4 +1,5 @@
 use super::batch::mark_key;
+use super::commands::open_palette;
 use super::diff::diff_key;
 use super::feed::{observe_now, refresh_github};
 use super::list::{Move, Tab, go_to_issue_of_pr, move_selection, select, selected_row};
@@ -18,7 +19,7 @@ mod bar;
 
 #[cfg(test)]
 pub(in crate::app) use bar::key_bar;
-pub use bar::{Hint, footer_hints, prompt_hint};
+pub use bar::{Hint, applies, footer_hints, prompt_hint};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -53,6 +54,7 @@ pub enum Action {
     Shell,
     Message,
     Rebase,
+    Palette,
     Quit,
 }
 
@@ -334,6 +336,13 @@ pub static BINDINGS: &[Binding] = &[
         bar: &[],
     },
     Binding {
+        keys: &[Key::Char(':'), Key::Ctrl('p')],
+        action: Action::Palette,
+        group: KeyGroup::App,
+        desc: "find and run an action",
+        bar: &[],
+    },
+    Binding {
         keys: &[Key::Char('q'), Key::Ctrl('c')],
         action: Action::Quit,
         group: KeyGroup::App,
@@ -405,6 +414,7 @@ pub(super) fn act(state: &mut State, action: Action, armed: Option<&Armed>) -> V
         Action::Shell => return shell_key(state),
         Action::Message => return open_message(state),
         Action::Rebase => return rebase_key(state),
+        Action::Palette => open_palette(state),
         Action::Quit => return vec![Cmd::Quit],
     }
     Vec::new()

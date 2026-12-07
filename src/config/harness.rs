@@ -103,7 +103,7 @@ impl Harness {
         }
     }
 
-    /// Only Claude writes the transcript that `transcript.rs` reads.
+    /// Only Claude writes the transcript that `transcript/` reads.
     pub fn has_transcript(self) -> bool {
         match self {
             Harness::Claude => true,

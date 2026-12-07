@@ -2,7 +2,6 @@ use super::*;
 use crate::config::Harness;
 use crate::session::Push;
 use crate::session::Work;
-use crate::transcript::Transcript;
 
 fn work(behind: u32) -> Work {
     Work { commits: 1, behind, uncommitted: 0, push: Push::NotPushed }
@@ -45,7 +44,7 @@ fn the_prompt_says_one_commit_for_one() {
 fn r_resumes_an_exited_behind_session_with_the_prompt() {
     let (mut state, _) = app();
     behind(&mut state, 3, SessionState::Exited, 4);
-    state.transcripts.insert(issue_key(3), Transcript { said: None, active_at: jiff::Timestamp::UNIX_EPOCH });
+    state.transcripts.insert(issue_key(3), crate::testutil::transcript(None, jiff::Timestamp::UNIX_EPOCH));
     let cmds = press(&mut state, key('R'));
     let [Cmd::Job(Job::Write(WriteJob::Resume(k, _, Some(text))))] = cmds.as_slice() else {
         panic!("one resume with a prompt")

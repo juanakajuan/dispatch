@@ -1,7 +1,12 @@
 //! What Claude last said in a worktree, read from its transcript at
 //! `~/.claude/projects/<encoded worktree>/<session>.jsonl`. The newest of two
 //! entries wins: a recap (`system`/`away_summary`, written when the user
-//! steps away) or the text of an assistant message.
+//! steps away) or the text of an assistant message. The tokens used are the
+//! sum over all transcripts of the worktree, subagents included.
+
+mod usage;
+
+pub use usage::{Tokens, Usage};
 
 use crate::domain::SessionKey;
 use serde::Deserialize;
@@ -61,6 +66,10 @@ pub struct Transcript {
     pub said: Option<Summary>,
     /// When the transcript last changed: the session's last activity.
     pub active_at: jiff::Timestamp,
+    /// The tokens of all the worktree's transcripts.
+    pub usage: Usage,
+    /// The first assistant entry of all the worktree's transcripts.
+    pub started_at: Option<jiff::Timestamp>,
 }
 
 /// The size and mtime of a transcript file when it was last read. A file
@@ -76,6 +85,7 @@ struct Stamp {
 #[derive(Default)]
 pub struct Reader {
     seen: BTreeMap<PathBuf, (Stamp, Option<Summary>)>,
+    tallies: BTreeMap<PathBuf, (Stamp, usage::Tally)>,
 }
 
 impl Reader {
@@ -95,17 +105,35 @@ impl Reader {
         worktrees: impl IntoIterator<Item = (SessionKey, &'a Path)>,
     ) -> BTreeMap<SessionKey, Transcript> {
         let mut seen = BTreeMap::new();
+        let mut tallies = BTreeMap::new();
         let mut out = BTreeMap::new();
         for (key, worktree) in worktrees {
-            let Some((file, stamp)) = newest_transcript(&projects.join(encode(worktree))) else { continue };
+            let dir = projects.join(encode(worktree));
+            let Some((file, stamp)) = newest(transcripts(&dir)) else { continue };
             let said = match self.seen.remove(&file) {
                 Some((old, said)) if old == stamp => said,
                 _ => read_tail(&file).and_then(|text| parse_latest(&text)),
             };
-            out.insert(key, Transcript { said: said.clone(), active_at: stamp.modified });
+            let mut transcript =
+                Transcript { said: said.clone(), active_at: stamp.modified, usage: Usage::default(), started_at: None };
             seen.insert(file, (stamp, said));
+            for (file, stamp) in transcripts(&dir).chain(subagent_transcripts(&dir)) {
+                let tally = match self.tallies.remove(&file) {
+                    Some((old, tally)) if old == stamp => tally,
+                    kept => {
+                        let mut tally = kept.map(|(_, tally)| tally).unwrap_or_default();
+                        tally.update(&file);
+                        tally
+                    }
+                };
+                transcript.usage.add(&tally.usage);
+                transcript.started_at = transcript.started_at.into_iter().chain(tally.started_at).min();
+                tallies.insert(file, (stamp, tally));
+            }
+            out.insert(key, transcript);
         }
         self.seen = seen;
+        self.tallies = tallies;
         out
     }
 }
@@ -128,9 +156,11 @@ fn encode(path: &Path) -> String {
     path.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect()
 }
 
-fn newest_transcript(dir: &Path) -> Option<(PathBuf, Stamp)> {
+/// The `.jsonl` files in `dir`, with their stamps.
+fn transcripts(dir: &Path) -> impl Iterator<Item = (PathBuf, Stamp)> {
     std::fs::read_dir(dir)
-        .ok()?
+        .into_iter()
+        .flatten()
         .filter_map(Result::ok)
         .filter(|e| e.path().extension().is_some_and(|x| x == "jsonl"))
         .filter_map(|e| {
@@ -138,7 +168,21 @@ fn newest_transcript(dir: &Path) -> Option<(PathBuf, Stamp)> {
             let modified = jiff::Timestamp::try_from(meta.modified().ok()?).ok()?;
             Some((e.path(), Stamp { len: meta.len(), modified }))
         })
-        .max_by_key(|(_, stamp)| stamp.modified)
+}
+
+/// Claude Code writes the transcript of a subagent to
+/// `<session>/subagents/agent-<id>.jsonl` next to `<session>.jsonl`.
+fn subagent_transcripts(dir: &Path) -> impl Iterator<Item = (PathBuf, Stamp)> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .flat_map(|e| transcripts(&e.path().join("subagents")).collect::<Vec<_>>())
+}
+
+fn newest(files: impl Iterator<Item = (PathBuf, Stamp)>) -> Option<(PathBuf, Stamp)> {
+    files.max_by_key(|(_, stamp)| stamp.modified)
 }
 
 fn read_tail(path: &Path) -> Option<String> {
@@ -247,7 +291,7 @@ mod tests {
         assert_eq!(said(&mut reader, &projects, worktree), Some("Newer.".to_string()), "a new size: read again");
 
         assert!(reader.read_in(&projects, []).is_empty());
-        assert!(reader.seen.is_empty(), "a worktree that is gone is forgotten");
+        assert!(reader.seen.is_empty() && reader.tallies.is_empty(), "a worktree that is gone is forgotten");
     }
 
     #[test]
@@ -284,6 +328,46 @@ mod tests {
         };
         assert_eq!(active_at(&mut reader), at);
         assert_eq!(active_at(&mut reader), at, "from the kept stamp");
+    }
+
+    fn used(id: &str, model: &str, at: &str, output: u64) -> String {
+        serde_json::json!({"type":"assistant","timestamp":at,"message":{"id":id,"model":model,"content":[],"usage":{"input_tokens":1,"output_tokens":output}}})
+            .to_string()
+    }
+
+    #[test]
+    fn usage_sums_every_transcript_of_the_worktree_and_its_subagents() {
+        let projects = crate::testutil::temp_dir("transcript-usage");
+        let worktree = Path::new("/w/orbit-10");
+        let dir = projects.join(encode(worktree));
+        std::fs::create_dir_all(dir.join("b/subagents")).unwrap();
+        std::fs::write(dir.join("a.jsonl"), used("m1", "opus", "2026-11-15T10:00:00Z", 10) + "\n").unwrap();
+        std::fs::write(dir.join("b.jsonl"), used("m2", "opus", "2026-11-15T11:00:00Z", 20) + "\n").unwrap();
+        let agent = dir.join("b/subagents/agent-x.jsonl");
+        std::fs::write(&agent, used("m3", "sonnet", "2026-11-15T11:30:00Z", 30) + "\n").unwrap();
+        let mut reader = Reader::default();
+        let read = |reader: &mut Reader| {
+            reader
+                .read_in(&projects, [(crate::testutil::issue_key(10), worktree)])
+                .remove(&crate::testutil::issue_key(10))
+        };
+        let t = read(&mut reader).unwrap();
+        assert_eq!(t.usage.by_model["opus"], Tokens { input: 2, output: 30, ..Tokens::default() });
+        assert_eq!(t.usage.by_model["sonnet"], Tokens { input: 1, output: 30, ..Tokens::default() });
+        assert_eq!(t.started_at, Some("2026-11-15T10:00:00Z".parse().unwrap()), "the first entry of all of them");
+
+        let more = format!(
+            "{}\n{}\n",
+            used("m3", "sonnet", "2026-11-15T11:30:00Z", 30),
+            used("m4", "sonnet", "2026-11-15T11:31:00Z", 5)
+        );
+        std::fs::write(&agent, more).unwrap();
+        assert_eq!(read(&mut reader).unwrap().usage.total(), 2 + 30 + 2 + 35, "a grown file adds only its new message");
+        assert_eq!(
+            read(&mut reader).unwrap().usage.total(),
+            2 + 30 + 2 + 35,
+            "a file that did not change keeps its tally"
+        );
     }
 
     #[test]

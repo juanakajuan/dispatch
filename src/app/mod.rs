@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use batch::{BatchStart, batch_key};
+use commands::{CommandPalette, palette_key};
 use dialog::{StartDialog, dialog_key};
 use diff::{diff_overlay_key, read_diff};
 use feed::{Due, Feed, Poll, observed, tick};
@@ -31,6 +32,7 @@ use text_field::TextField;
 use toast::Toast;
 
 pub mod batch;
+pub mod commands;
 pub mod complete;
 pub mod dialog;
 pub mod diff;
@@ -68,6 +70,8 @@ pub enum Focus {
         key: SessionKey,
         text: Box<TextField>,
     },
+    /// The command palette, from `:` or `ctrl+p`.
+    Palette(Box<CommandPalette>),
     /// The keybinds overlay, scrolled down by `scroll` lines.
     Keybinds {
         scroll: u16,
@@ -158,6 +162,9 @@ pub struct State {
     /// Set by an `m` or `D` that waits for one more press of the same key on
     /// the same PR or issue. Any other key clears it.
     pub armed: Option<Armed>,
+    /// The actions that the command palette ran, the last one first. The
+    /// palette lists them first.
+    pub recent: Vec<keys::Action>,
     /// PRs that `m` gave to an agent to fix and merge, with the method it was
     /// told to use. The agent merges, so the PR refresh that shows one merged
     /// does what a direct merge does.
@@ -196,6 +203,7 @@ pub fn init(now: Instant, config: Config, context: Context) -> (State, Vec<Cmd>)
         pointer: None,
         grab: None,
         armed: None,
+        recent: Vec::new(),
         handed_off: BTreeMap::new(),
         transcripts: std::collections::BTreeMap::new(),
         work: crate::session::Works::new(),
@@ -235,6 +243,7 @@ pub fn update(state: &mut State, msg: Msg) -> Vec<Cmd> {
                 Focus::Filter => filter_key(state, &ev),
                 Focus::Message { .. } => message_key(state, &ev),
                 Focus::Settings(_) => settings_key(state, &ev),
+                Focus::Palette(_) => palette_key(state, &ev),
                 Focus::Keybinds { .. } => keybinds_key(state, &ev),
                 Focus::Summary { .. } => summary_overlay_key(state, &ev),
                 Focus::Diff { .. } => diff_overlay_key(state, &ev),

@@ -1,10 +1,10 @@
 use super::*;
 use crate::config::Harness;
-use crate::transcript::{Summary, SummaryKind, Transcript};
+use crate::transcript::{Summary, SummaryKind};
 
 fn said(state: &mut State, n: u32, text: &str) {
     let said = Summary { kind: SummaryKind::Message, text: text.to_string() };
-    state.transcripts.insert(issue_key(n), Transcript { said: Some(said), active_at: jiff::Timestamp::UNIX_EPOCH });
+    state.transcripts.insert(issue_key(n), crate::testutil::transcript(Some(said), jiff::Timestamp::UNIX_EPOCH));
 }
 
 #[test]
