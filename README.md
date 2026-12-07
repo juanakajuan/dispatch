@@ -112,10 +112,11 @@ A burst of events makes one load, at most one each 5 seconds.
 | `q`, Ctrl-C | Quit |
 | `,` | Open the settings menu. See [Config](#config) |
 | `?` | Show all keys. `j` / `k` scroll the list. `?` or Esc closes it |
+| `:`, Ctrl-P | Open the command palette. Type to find an action by its name, and press Enter to run it on the selected row, as its key would. Up and Down (or Ctrl-N and Ctrl-P) move the selection, and Esc closes it. Each entry shows its key. An action that does not apply to the selected row is dim and listed last. The actions that you ran from the palette are listed first |
 
 In the dialog: Tab and Shift-Tab change the field, Left and Right change the mode, Esc cancels.
 
-Mouse: every action works with a click. A click selects a row or a tab, and a double-click acts like Enter on the row. A click on a key bar entry, the `S sort` footer, or the filter prompt presses that key. In the start dialog, click a field to focus it, a mode to pick it, a text input to place the cursor, and `Start` or `Cancel`. In the settings menu, click a row to select it and click it again to change it. `esc ✕` closes a menu. In the keys menu (`?`), click an entry to close it and run that binding, which reaches settings, refresh and the rest. The wheel moves the selection and scrolls the menus. Keyboard bindings are unchanged.
+Mouse: every action works with a click. A click selects a row or a tab, and a double-click acts like Enter on the row. A click on a key bar entry, the `S sort` footer, or the filter prompt presses that key. In the start dialog, click a field to focus it, a mode to pick it, a text input to place the cursor, and `Start` or `Cancel`. In the settings menu, click a row to select it and click it again to change it. `esc ✕` closes a menu. In the keys menu (`?`) and the command palette (`:`), click an entry to close it and run that binding, which reaches settings, refresh and the rest. The wheel moves the selection and scrolls the menus. Keyboard bindings are unchanged.
 
 A session that waits for you shows `needs you`, with how long it has waited, for example `needs you 14m`. The time counts up each second. dispatch keeps it in memory only: when you restart dispatch, the wait starts again from the moment dispatch first sees the session. This needs the hooks that dispatch adds (see `detect_waiting`).
 
@@ -226,7 +227,8 @@ The file is optional. Its path is `$XDG_CONFIG_HOME/dispatch/config.json`, or `~
   "multiplexer": "auto",
   "remove_on_merge": false,
   "archive_days": 14,
-  "saved_filters": []
+  "saved_filters": [],
+  "prices": {}
 }
 ```
 
@@ -255,6 +257,16 @@ The file is optional. Its path is `$XDG_CONFIG_HOME/dispatch/config.json`, or `~
 
 - `saved_filters` is a list of filters, for example `["assignee:@me", "label:bug"]`. It is empty by default. Up and Down in the `/` prompt go through them in this order. A filter that is empty or only spaces is an error. The settings menu does not change this list. Edit the file, then start dispatch again.
 
+- `prices` gives the price of each model, in dollars per million tokens. It is empty by default, because prices change. With a price for each model that a session used, the session shows its cost. See [Tokens and cost](#tokens-and-cost). Each model needs all four prices, with at most 6 decimals:
+
+  ```json
+  "prices": {
+    "claude-opus-5-5": { "input": 5, "output": 25, "cache_read": 0.5, "cache_write": 6.25 }
+  }
+  ```
+
+  The key is the model name in the transcript. The settings menu does not change this table. Edit the file, then start dispatch again.
+
 An invalid file stops dispatch at start with a message. Unknown fields are errors. The one exception is `split`, which an older dispatch used for the width of the list. dispatch ignores it.
 
 ### Settings menu
@@ -271,6 +283,16 @@ A session row shows the first line of what its Claude said last, after the title
 - The text of an assistant message. Tool calls, thinking, and subagent messages do not count. The box title is `#N last message`.
 
 dispatch reads only the last 512 KB of the transcript. It reads the file again only when its size or its modification time changes, so an idle session costs one `stat` each 2 seconds.
+
+## Tokens and cost
+
+A Claude session row shows the tokens that its Claude used and how long the session has run, before the age, for example `1.2M tok in 2h13m`. The header shows the total of all sessions, for example `1.2M tok used`. With a price for each model in `prices` (see [Config](#config)), they show dollars, for example `$4.10 in 2h13m` and `$12.40 used`. If one model has no price, they show tokens.
+
+- The tokens are the input, output, cache read, and cache write tokens of each assistant message. Claude Code writes one entry for each part of a message, and each entry has the usage of the whole message, so dispatch counts each message once.
+- dispatch adds up all the transcripts of the worktree, so a resumed session (`--continue`) counts each conversation. Subagent transcripts (`<session>/subagents/*.jsonl`) count too.
+- The time starts at the first assistant message. A running session counts to now. An exited session stops at its last activity.
+- dispatch reads only the new lines of a transcript on each poll.
+- Other harnesses show nothing.
 
 ## How sessions are tracked
 

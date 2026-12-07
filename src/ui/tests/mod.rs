@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 
 mod batch;
 mod columns;
+mod commands;
 mod dialog;
 mod footer;
 mod glyphs;
@@ -38,6 +39,7 @@ mod screen;
 mod scroll;
 mod scrollbar;
 mod text;
+mod usage;
 
 pub(super) fn full_state() -> State {
     let (mut state, _) =

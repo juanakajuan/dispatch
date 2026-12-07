@@ -95,7 +95,7 @@ pub(super) fn draw_header(frame: &mut Frame, area: Rect, state: &State, icons: &
     let merged = count(SessionGroup::Merged);
     let needs_style = if needs > 0 { palette::NEEDS_YOU } else { palette::DIM };
     let lit = |n: usize, style| if n > 0 { style } else { palette::DIM };
-    let third = vec![
+    let mut third = vec![
         span(format!("{} ", icons.needs_you), lit(needs, palette::NEEDS_YOU)),
         span(format!("{needs} needs you"), needs_style),
         span(format!("   {} ", icons.running), lit(working, palette::RUNNING)),
@@ -105,6 +105,9 @@ pub(super) fn draw_header(frame: &mut Frame, area: Rect, state: &State, icons: &
         span(format!("   {} ", icons.pr_merged), lit(merged, palette::MERGED)),
         span(format!("{merged} merged"), palette::DIM),
     ];
+    if let Some(total) = super::usage::total(state) {
+        third.push(span(format!("   {total} used"), palette::DIM));
+    }
 
     frame.render_widget(
         Paragraph::new(vec![

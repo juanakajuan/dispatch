@@ -206,6 +206,18 @@ fn with_wait(state: &State, key: SessionKey, clock: Instant, summary: Vec<Span<'
     spans
 }
 
+/// The work column of a session row: its git work, then its usage meter.
+fn session_work(state: &State, n: SessionKey, now: jiff::Timestamp, icons: &Icons) -> Vec<Span<'static>> {
+    let mut work = state.work.get(&n).map(|w| work_spans(*w, icons)).unwrap_or_default();
+    if let Some(meter) = super::usage::meter(state, n, now) {
+        if !work.is_empty() {
+            work.push(Span::raw(" "));
+        }
+        work.push(span(meter, palette::DIM));
+    }
+    work
+}
+
 /// Glyph, name, summary, work, age. One line per row.
 pub(super) fn row_parts(state: &State, key: RowKey, now: jiff::Timestamp, clock: Instant, icons: &Icons) -> RowParts {
     let waited = |n: SessionKey, summary| with_wait(state, n, clock, summary);
@@ -298,8 +310,7 @@ pub(super) fn row_parts(state: &State, key: RowKey, now: jiff::Timestamp, clock:
                 .or_else(|| session.map(|s| vec![span(s.branch.as_str().to_string(), palette::DIM)]))
                 .unwrap_or_else(|| vec![span("creating worktree…", palette::STARTING)]);
             let age = state.transcripts.get(&n).map(|t| age(t.active_at, now)).unwrap_or_default();
-            let work = state.work.get(&n).map(|w| work_spans(*w, icons)).unwrap_or_default();
-            RowParts { work, ..RowParts::new(glyph, name, waited(n, summary), age) }
+            RowParts { work: session_work(state, n, now, icons), ..RowParts::new(glyph, name, waited(n, summary), age) }
         }
         RowKey::Archive(id) => archive_parts(state, id, now, icons),
     }
