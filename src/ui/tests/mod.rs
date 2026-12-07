@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 
 mod batch;
 mod columns;
+mod commands;
 mod dialog;
 mod footer;
 mod glyphs;

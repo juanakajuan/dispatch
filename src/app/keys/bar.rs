@@ -1,4 +1,4 @@
-use super::{BINDINGS, Key, When, labels};
+use super::{BINDINGS, Binding, Key, When, labels};
 use crate::app::batch::markable;
 use crate::app::dialog::DialogField;
 use crate::app::list::{Tab, closed_issue_of_pr, current_session, is_behind, selected_row};
@@ -41,6 +41,13 @@ pub fn footer_hints(state: &State) -> Vec<Hint> {
             hints
         }
         Focus::Message { .. } => vec![hint(enter, "send"), hint(esc, "cancel")],
+        Focus::Palette(_) => {
+            vec![
+                hint(enter, "run"),
+                hint2(Key::Code(KeyCode::Down), Key::Code(KeyCode::Up), "move"),
+                hint(esc, "close"),
+            ]
+        }
         Focus::Dialog(dialog) => {
             let enter_adds_a_line = dialog.field == DialogField::Prompt;
             let start = if enter_adds_a_line { Key::Ctrl('s') } else { enter };
@@ -80,13 +87,12 @@ pub fn prompt_hint(state: &State) -> &'static str {
     }
 }
 
-/// The key bar for the list. A click on an entry presses its binding's first key.
-pub(in crate::app) fn key_bar(state: &State) -> Vec<Hint> {
-    let has_row = selected_row(state).is_some();
+/// Whether `when` holds for the selected row. The key bar shows an entry
+/// only when it holds.
+fn holds(state: &State, when: When) -> bool {
     let current = current_session(state);
     let session = current.map(|s| s.state);
-    let has_diff = current.and_then(|s| state.work.get(&s.key)).is_some_and(|w| w.has_changes());
-    let shown = |when: When| match when {
+    match when {
         When::Always => true,
         When::CanStart => can_start(state),
         When::GoesToSession => s_goes_to_session(state),
@@ -97,18 +103,28 @@ pub(in crate::app) fn key_bar(state: &State) -> Vec<Hint> {
         When::HasTranscriptSummary => has_transcript_summary(state),
         When::HasSession => current.is_some(),
         When::SessionBehind => current.is_some_and(|s| is_behind(state, s.key)),
-        When::HasDiff => has_diff,
+        When::HasDiff => current.and_then(|s| state.work.get(&s.key)).is_some_and(|w| w.has_changes()),
         When::Removable => removable(state),
         When::Restorable => restorable(state),
         When::HasMergedSessions => state.tab == Tab::Sessions && has_merged_sessions(state),
         When::Mergeable => merge_target(state).is_ok(),
-        When::OpenWith(with) => has_row && state.context.open_with == with,
-    };
+        When::OpenWith(with) => selected_row(state).is_some() && state.context.open_with == with,
+    }
+}
+
+/// Whether the binding does something on the selected row: one of its key
+/// bar entries shows, or it has none, so it always applies.
+pub fn applies(state: &State, binding: &Binding) -> bool {
+    binding.bar.is_empty() || binding.bar.iter().any(|e| holds(state, e.when))
+}
+
+/// The key bar for the list. A click on an entry presses its binding's first key.
+pub(in crate::app) fn key_bar(state: &State) -> Vec<Hint> {
     BINDINGS
         .iter()
         .filter_map(|b| Some((b, *b.keys.first()?)))
         .flat_map(|(b, key)| b.bar.iter().map(move |e| (e, key)))
-        .filter(|(e, _)| shown(e.when))
+        .filter(|(e, _)| holds(state, e.when))
         .map(|(e, key)| hint(key, e.desc))
         .collect()
 }

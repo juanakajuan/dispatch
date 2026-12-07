@@ -31,6 +31,7 @@ use std::time::{Duration, Instant};
 
 mod archive;
 mod batch;
+mod commands;
 mod complete;
 mod dialog;
 mod diff;

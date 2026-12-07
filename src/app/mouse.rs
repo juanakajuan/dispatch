@@ -1,4 +1,5 @@
 use super::batch::click_batch;
+use super::commands::run;
 use super::dialog::{DialogField, click_dialog};
 use super::keys::{Action, Key, act};
 use super::list::{Move, RowKey, Tab, move_selection, select};
@@ -65,7 +66,7 @@ pub enum HitTarget {
     },
     /// Settings menu row.
     Setting(Setting),
-    /// Keybinds menu entry: close the menu and run the binding's action.
+    /// Keybinds menu or command palette entry: close it and run the action.
     Binding(Action),
     /// The track of a scrollbar: drag its thumb, or page with the track.
     Scrollbar(Bar),
@@ -90,7 +91,7 @@ pub(super) fn on_mouse(state: &mut State, ev: MouseEvent, now: Instant) -> Vec<C
 fn wheel(state: &mut State, step: Move) -> Vec<Cmd> {
     match &state.focus {
         Focus::List | Focus::Filter => move_selection(state, step),
-        Focus::Keybinds { .. } | Focus::Summary { .. } | Focus::Diff { .. } => {
+        Focus::Keybinds { .. } | Focus::Summary { .. } | Focus::Diff { .. } | Focus::Palette(_) => {
             return press_key(state, wheel_key(step));
         }
         Focus::Settings(menu) if menu.edit.is_none() => return press_key(state, wheel_key(step)),
@@ -132,12 +133,14 @@ fn click(state: &mut State, column: u16, row: u16, now: Instant) -> Vec<Cmd> {
         },
         HitTarget::Setting(setting) => return click_setting(state, setting),
         HitTarget::Scrollbar(bar) => return scrollbar::press(state, rect, bar, row),
-        HitTarget::Binding(action) => {
-            if matches!(state.focus, Focus::Keybinds { .. }) {
+        HitTarget::Binding(action) => match state.focus {
+            Focus::Keybinds { .. } => {
                 state.focus = Focus::List;
                 return act(state, action, None);
             }
-        }
+            Focus::Palette(_) => return run(state, action),
+            _ => {}
+        },
     }
     Vec::new()
 }
