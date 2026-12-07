@@ -243,7 +243,7 @@ pub static BINDINGS: &[Binding] = &[
         keys: &[Key::Char('R')],
         action: Action::Rebase,
         group: KeyGroup::Sessions,
-        desc: "ask the agent to rebase on the base",
+        desc: "ask the agent to rebase the branch",
         bar: &[bar("rebase", When::SessionBehind)],
     },
     Binding {
