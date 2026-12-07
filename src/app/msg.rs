@@ -31,7 +31,11 @@ pub enum Msg {
     },
     /// The login `gh` is signed in as.
     Viewer(Result<String, GhError>),
-    Observed(Result<Observation, SessionError>),
+    /// `at` is stamped by the worker when the observation finishes.
+    Observed {
+        result: Result<Observation, SessionError>,
+        at: Instant,
+    },
     Started {
         key: SessionKey,
         result: Result<StartOutcome, SessionError>,

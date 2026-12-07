@@ -139,6 +139,9 @@ pub struct State {
     /// does not blink out until the next observation.
     pub sessions: Sessions,
     pub observe: Poll,
+    /// When the first observation saw each session waiting on the user. In
+    /// memory only: a restart starts the wait again.
+    pub waiting_since: BTreeMap<SessionKey, Instant>,
     /// Sessions with a `WriteJob::Start` in flight. The only session-ish state the
     /// app owns; it covers the gap before the next observation shows the window.
     pub starting: BTreeSet<SessionKey>,
@@ -208,6 +211,7 @@ pub fn init(now: Instant, config: Config, context: Context) -> (State, Vec<Cmd>)
         transcripts: std::collections::BTreeMap::new(),
         work: crate::session::Works::new(),
         archives: crate::session::Archives::new(),
+        waiting_since: BTreeMap::new(),
         config,
     };
     let cmds = [
@@ -270,7 +274,7 @@ pub fn update(state: &mut State, msg: Msg) -> Vec<Cmd> {
             state.viewer = result.map_or(Viewer::Failed, Viewer::Login);
             Vec::new()
         }
-        Msg::Observed(result) => observed(state, result),
+        Msg::Observed { result, at } => observed(state, result, at),
         Msg::Started { key, result } => started(state, key, result),
         Msg::Stopped { key, result } => stopped(state, key, result),
         Msg::Resumed { key, kind, result } => resumed(state, key, kind, result),

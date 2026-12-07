@@ -48,14 +48,18 @@ fn read(ws: &Workspace, tx: &Sender<Msg>, transcripts: &Mutex<transcript::Reader
             Msg::Prs { result, at: Instant::now() }
         }
         ReadJob::FetchViewer => Msg::Viewer(github::viewer_login(ws.repo_root())),
-        ReadJob::ObserveSessions => Msg::Observed(ws.observe().and_then(|sessions| {
-            let archives = ws.archives()?;
-            let mut reader = transcripts.lock().unwrap_or_else(PoisonError::into_inner);
-            let transcripts = reader
-                .read(sessions.values().filter(|s| s.harness.has_transcript()).map(|s| (s.key, s.worktree.as_path())));
-            let work = ws.work(&sessions);
-            Ok(Observation { sessions, transcripts, work, archives })
-        })),
+        ReadJob::ObserveSessions => {
+            let result = ws.observe().and_then(|sessions| {
+                let archives = ws.archives()?;
+                let mut reader = transcripts.lock().unwrap_or_else(PoisonError::into_inner);
+                let transcripts = reader.read(
+                    sessions.values().filter(|s| s.harness.has_transcript()).map(|s| (s.key, s.worktree.as_path())),
+                );
+                let work = ws.work(&sessions);
+                Ok(Observation { sessions, transcripts, work, archives })
+            });
+            Msg::Observed { result, at: Instant::now() }
+        }
         ReadJob::Open(target) => Msg::Opened { target, result: github::open_in_browser(ws.repo_root(), target) },
         ReadJob::Diff(key) => Msg::Diff { key, result: ws.diff(key) },
         ReadJob::FetchPageUrl(target) => Msg::PageUrl { target, result: github::page_url(ws.repo_root(), target) },

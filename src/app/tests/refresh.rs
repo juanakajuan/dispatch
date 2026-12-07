@@ -118,12 +118,15 @@ fn a_start_or_a_stop_refreshes_github() {
 fn a_session_that_goes_idle_or_exits_refreshes_github() {
     let observe = |sessions: Vec<Session>| {
         let sessions = sessions.into_iter().map(|s| (s.key, s)).collect();
-        Msg::Observed(Ok(Observation {
-            sessions,
-            transcripts: BTreeMap::new(),
-            work: crate::session::Works::new(),
-            archives: crate::session::Archives::new(),
-        }))
+        Msg::Observed {
+            result: Ok(Observation {
+                sessions,
+                transcripts: BTreeMap::new(),
+                work: crate::session::Works::new(),
+                archives: crate::session::Archives::new(),
+            }),
+            at: Instant::now(),
+        }
     };
     let running = || session(3, SessionState::Running);
     let needs_you = || session(3, SessionState::NeedsYou);

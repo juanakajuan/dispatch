@@ -1,5 +1,6 @@
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
+use std::time::Instant;
 
 /// "3h", "2d", "now". Pure, tested.
 pub(super) fn age(created: jiff::Timestamp, now: jiff::Timestamp) -> String {
@@ -11,6 +12,16 @@ pub(super) fn age(created: jiff::Timestamp, now: jiff::Timestamp) -> String {
         86_400..=2_591_999 => format!("{}d", secs / 86_400),
         2_592_000..=31_535_999 => format!("{}mo", secs / 2_592_000),
         _ => format!("{}y", secs / 31_536_000),
+    }
+}
+
+/// "12s", "3m", "2h". Seconds count up so the user sees the clock move.
+pub(super) fn since(at: Instant, now: Instant) -> String {
+    let secs = now.saturating_duration_since(at).as_secs();
+    match secs {
+        0..=59 => format!("{secs}s"),
+        60..=3599 => format!("{}m", secs / 60),
+        _ => format!("{}h", secs / 3600),
     }
 }
 
