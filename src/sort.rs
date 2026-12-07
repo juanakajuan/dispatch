@@ -5,6 +5,7 @@
 use crate::domain::{Checks, Issue, IssueNumber, Mergeability, PrState, PullRequest, SessionKey};
 use crate::session::SessionState;
 use std::cmp::Ordering;
+use std::time::Instant;
 
 /// A tab's sort modes in the order `S` cycles through them.
 pub trait Cycle: Copy + PartialEq + 'static {
@@ -20,7 +21,8 @@ pub trait Cycle: Copy + PartialEq + 'static {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IssueSort {
-    /// Needs you, then running, then the rest; newest first in each group.
+    /// Needs you (longest wait first), then running, then the rest; newest first
+    /// in each group.
     #[default]
     Attention,
     Newest,
@@ -74,7 +76,8 @@ impl Cycle for PrSort {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SessionSort {
-    /// Needs you, then running, then exited; by number in each group.
+    /// Needs you (longest wait first), then running, then exited; by number in
+    /// each group.
     #[default]
     Attention,
     Number,
@@ -127,11 +130,30 @@ fn by_number<N: Ord>(direction: Direction, a: &N, b: &N) -> Ordering {
     }
 }
 
-pub fn issues(rows: &mut [&Issue], sort: IssueSort, session: impl Fn(IssueNumber) -> Option<SessionState>) {
+/// Earlier first. A row with no wait time sorts after one with it; it only
+/// matters inside the Needs you group, where every row has one.
+fn longest_wait(a: Option<Instant>, b: Option<Instant>) -> Ordering {
+    match (a, b) {
+        (Some(a), Some(b)) => a.cmp(&b),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+}
+
+pub fn issues(
+    rows: &mut [&Issue],
+    sort: IssueSort,
+    session: impl Fn(IssueNumber) -> Option<SessionState>,
+    wait: impl Fn(IssueNumber) -> Option<Instant>,
+) {
     rows.sort_by(|a, b| {
         let newest = b.created_at.cmp(&a.created_at);
         let primary = match sort {
-            IssueSort::Attention => urgency(session(a.number)).cmp(&urgency(session(b.number))).then(newest),
+            IssueSort::Attention => urgency(session(a.number))
+                .cmp(&urgency(session(b.number)))
+                .then_with(|| longest_wait(wait(a.number), wait(b.number)))
+                .then(newest),
             IssueSort::Newest => newest,
             IssueSort::Oldest => a.created_at.cmp(&b.created_at),
             IssueSort::Updated => b.updated_at.cmp(&a.updated_at),
@@ -166,9 +188,19 @@ pub fn prs(rows: &mut [&PullRequest], sort: PrSort) {
     });
 }
 
-pub fn sessions(rows: &mut [SessionKey], sort: SessionSort, session: impl Fn(SessionKey) -> Option<SessionState>) {
+pub fn sessions(
+    rows: &mut [SessionKey],
+    sort: SessionSort,
+    session: impl Fn(SessionKey) -> Option<SessionState>,
+    wait: impl Fn(SessionKey) -> Option<Instant>,
+) {
     match sort {
-        SessionSort::Attention => rows.sort_by_key(|n| (urgency(session(*n)), *n)),
+        SessionSort::Attention => rows.sort_by(|a, b| {
+            urgency(session(*a))
+                .cmp(&urgency(session(*b)))
+                .then_with(|| longest_wait(wait(*a), wait(*b)))
+                .then(a.cmp(b))
+        }),
         SessionSort::Number => rows.sort(),
     }
 }
@@ -198,7 +230,7 @@ mod tests {
     fn issue_order(sort: IssueSort, session: impl Fn(IssueNumber) -> Option<SessionState>) -> Vec<u32> {
         let items = sample_issues();
         let mut rows: Vec<&Issue> = items.iter().collect();
-        issues(&mut rows, sort, session);
+        issues(&mut rows, sort, session, |_| None);
         rows.iter().map(|i| i.number.0).collect()
     }
 
@@ -282,12 +314,12 @@ mod tests {
             _ => Some(SessionState::Exited),
         };
         let mut rows: Vec<SessionKey> = [10, 9, 100, 2].map(issue).to_vec();
-        sessions(&mut rows, SessionSort::Number, state);
+        sessions(&mut rows, SessionSort::Number, state, |_| None);
         assert_eq!(rows, [2, 9, 10, 100].map(issue));
-        sessions(&mut rows, SessionSort::Attention, state);
+        sessions(&mut rows, SessionSort::Attention, state, |_| None);
         assert_eq!(rows, [100, 10, 2, 9].map(issue));
         let mut mixed = vec![SessionKey::Pr(PrNumber(1)), issue(5)];
-        sessions(&mut mixed, SessionSort::Number, state);
+        sessions(&mut mixed, SessionSort::Number, state, |_| None);
         assert_eq!(mixed, [issue(5), SessionKey::Pr(PrNumber(1))], "issue sessions list before PR sessions");
     }
 

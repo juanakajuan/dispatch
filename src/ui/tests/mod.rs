@@ -1,6 +1,5 @@
 use super::dialog::PROMPT_MIN_ROWS;
-use super::header::since;
-use super::text::{age, cells, wrap};
+use super::text::{age, cells, since, wrap};
 use super::*;
 use crate::app::feed::LastFetch;
 use crate::app::keys::Key;
@@ -35,6 +34,7 @@ mod hover;
 mod links;
 mod markdown;
 mod menus;
+mod needs_you;
 mod screen;
 mod scroll;
 mod scrollbar;

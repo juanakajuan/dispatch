@@ -146,6 +146,6 @@ fn an_observation_replaces_the_archives() {
         work: crate::session::Works::new(),
         archives,
     };
-    press(&mut state, Msg::Observed(Ok(observation)));
+    press(&mut state, Msg::Observed { result: Ok(observation), at: Instant::now() });
     assert_eq!(state.archives.keys().copied().collect::<Vec<_>>(), [fresh.id]);
 }

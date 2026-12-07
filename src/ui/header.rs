@@ -1,5 +1,5 @@
 use super::palette;
-use super::text::{centered, one_line, row_line, span, spans_width};
+use super::text::{centered, one_line, row_line, since, span, spans_width};
 use crate::app::feed::LastFetch;
 use crate::app::list::{Group, RowKey, SessionGroup, Tab, group_of};
 use crate::app::mouse::{HitMap, HitTarget};
@@ -29,16 +29,6 @@ pub(super) fn freshness(state: &State, now: Instant) -> Option<(String, Style)> 
         LastFetch::Fresh { at } => (format!("updated {} ago", since(*at, now)), palette::DIM),
         LastFetch::Failed { at, .. } => (format!("refresh failed {} ago", since(*at, now)), palette::WARN),
     })
-}
-
-/// "12s", "3m", "2h". Seconds count up so the user sees the clock move.
-pub(super) fn since(at: Instant, now: Instant) -> String {
-    let secs = now.saturating_duration_since(at).as_secs();
-    match secs {
-        0..=59 => format!("{secs}s"),
-        60..=3599 => format!("{}m", secs / 60),
-        _ => format!("{}h", secs / 3600),
-    }
 }
 
 pub(super) fn feed_failure<T>(feed: &app::feed::Feed<T>) -> Option<String> {

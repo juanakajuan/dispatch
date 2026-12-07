@@ -121,3 +121,42 @@ fn the_sort_applies_to_the_filtered_rows_and_typing_s_in_the_filter_is_text() {
     press(&mut state, shift_s());
     assert_eq!(numbers(&state), [1, 3]);
 }
+
+/// An observation at `at` that finds these sessions, and nothing else.
+fn observe(state: &mut State, at: Instant, sessions: Vec<Session>) {
+    let sessions = sessions.into_iter().map(|s| (s.key, s)).collect();
+    let result = Ok(Observation {
+        sessions,
+        transcripts: BTreeMap::new(),
+        work: crate::session::Works::new(),
+        archives: crate::session::Archives::new(),
+    });
+    update(state, Msg::Observed { result, at });
+}
+
+#[test]
+fn the_longest_wait_comes_first_among_the_sessions_that_need_you() {
+    let mut state = sortable();
+    let t0 = Instant::now();
+    let at = |secs| t0 + Duration::from_secs(secs);
+    let needs = |n| session(n, SessionState::NeedsYou);
+    let running = |n| session(n, SessionState::Running);
+
+    observe(&mut state, at(0), vec![needs(3)]);
+    observe(&mut state, at(10), vec![needs(3), needs(1)]);
+    observe(&mut state, at(20), vec![needs(3), needs(1)]);
+    assert_eq!(numbers(&state), [3, 1, 2], "issues: #3 waited longest, though #1 has the lower number");
+    press(&mut state, key('3'));
+    assert_eq!(numbers(&state), [3, 1], "sessions: the same order");
+
+    press(&mut state, shift_s());
+    assert_eq!(state.tabs.sort_label(Tab::Sessions), "number");
+    assert_eq!(numbers(&state), [1, 3], "number mode ignores the wait");
+    press(&mut state, shift_s());
+
+    observe(&mut state, at(30), vec![running(3), needs(1)]);
+    observe(&mut state, at(40), vec![needs(3), needs(1)]);
+    assert_eq!(numbers(&state), [1, 3], "#3 left needs-you and came back, so its wait started again");
+    press(&mut state, key('1'));
+    assert_eq!(numbers(&state), [1, 3, 2], "issues: the new order shows on the issues tab too");
+}
