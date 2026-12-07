@@ -123,6 +123,7 @@ pub enum RowState {
     Working,
     Exited,
     InReview,
+    Archived,
 }
 
 impl RowState {
@@ -138,6 +139,7 @@ impl RowState {
             Group::Pr(PrGroup::Draft) => RowState::Draft,
             Group::Pr(PrGroup::Closed) => RowState::Closed,
             Group::Session(SessionGroup::Exited) => RowState::Exited,
+            Group::Session(SessionGroup::Archived) => RowState::Archived,
         }
     }
 }
@@ -152,6 +154,7 @@ impl Word for RowState {
         RowState::Working,
         RowState::Exited,
         RowState::InReview,
+        RowState::Archived,
     ];
 
     fn word(self) -> &'static str {
@@ -164,6 +167,7 @@ impl Word for RowState {
             RowState::Working => "working",
             RowState::Exited => "exited",
             RowState::InReview => "in-review",
+            RowState::Archived => "archived",
         }
     }
 }
@@ -362,6 +366,11 @@ impl<'a> Query<'a> {
             }
         }
         Query { text: text.join(" ").to_lowercase(), terms, invalid, viewer }
+    }
+
+    /// The filter has `state:<want>`, not negated. Archived rows show only then.
+    pub fn asks_for(&self, want: RowState) -> bool {
+        self.terms.contains(&(Sign::Include, Term::State(want)))
     }
 
     /// `text` is the row's searchable words: number, title, and the like.

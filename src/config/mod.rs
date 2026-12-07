@@ -16,6 +16,7 @@
 //!   "icons": "unicode",
 //!   "multiplexer": "auto",
 //!   "remove_on_merge": false,
+//!   "archive_days": 14,
 //!   "saved_filters": ["assignee:@me", "label:bug"]
 //! }
 //! ```
@@ -127,6 +128,9 @@ pub struct Config {
     pub icons: IconSet,
     pub multiplexer: Multiplexer,
     pub remove_on_merge: RemoveOnMerge,
+    /// Days an archive of a removed session stays. Each start deletes the
+    /// older ones.
+    pub archive_days: u32,
     /// Filters that `Up` and `Down` put in the `/` prompt, in file order.
     /// Each one has text. The settings menu does not edit them.
     pub saved_filters: Vec<String>,
@@ -142,6 +146,7 @@ impl Default for Config {
             icons: IconSet::default(),
             multiplexer: Multiplexer::default(),
             remove_on_merge: RemoveOnMerge::default(),
+            archive_days: 14,
             saved_filters: Vec::new(),
         }
     }
@@ -209,6 +214,7 @@ struct ConfigFile {
     icons: Option<IconSet>,
     multiplexer: Option<Multiplexer>,
     remove_on_merge: Option<RemoveOnMerge>,
+    archive_days: Option<u32>,
     saved_filters: Option<Vec<String>>,
 }
 
@@ -241,6 +247,9 @@ pub fn parse(text: &str, path: &Path) -> Result<Config, ConfigError> {
     }
     if let Some(remove_on_merge) = file.remove_on_merge {
         config.remove_on_merge = remove_on_merge;
+    }
+    if let Some(days) = file.archive_days {
+        config.archive_days = days;
     }
     if let Some(filters) = file.saved_filters {
         if filters.iter().any(|f| f.trim().is_empty()) {
@@ -339,6 +348,16 @@ mod tests {
         assert!(matches!(parse_str(r#"{"harness":"gemini"}"#), Err(ConfigError::Json { .. })));
         assert!(matches!(parse_str(r#"{"icons":"emoji"}"#), Err(ConfigError::Json { .. })));
         assert!(matches!(parse_str(r#"{"remove_on_merge":"yes"}"#), Err(ConfigError::Json { .. })));
+    }
+
+    #[test]
+    fn archive_days_default_to_14_and_load() {
+        assert_eq!(Config::default().archive_days, 14);
+        assert_eq!(parse_str(r#"{"archive_days":3}"#).expect("loads").archive_days, 3);
+        assert_eq!(parse_str(r#"{"archive_days":0}"#).expect("loads").archive_days, 0);
+        for text in [r#"{"archive_days":-1}"#, r#"{"archive_days":"14"}"#, r#"{"archive_days":1.5}"#] {
+            assert!(matches!(parse_str(text), Err(ConfigError::Json { .. })), "{text}");
+        }
     }
 
     #[test]

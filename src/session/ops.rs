@@ -1,6 +1,7 @@
 //! Each `Workspace` operation, written once for every backend.
 
-use super::error::{SessionError, StartWarning};
+use super::archive::{self, Archive, ArchiveId};
+use super::error::{RestoreConflict, SessionError, StartWarning};
 use super::join::{Joined, Row, join, sessions};
 use super::markers;
 use super::mux::{Mux, Observed, hooks};
@@ -8,8 +9,8 @@ use super::plan::{Layout, LocalBranch, StartObservation, StartPlan, Step, Target
 use super::request::{Launch, StartRequest};
 use super::worktree::{WORKTREES_EXCLUDE, worktree_dir_for};
 use super::{
-    AttachPlan, AttachTo, Checkout, CleanReport, RemoveOutcome, RemoveRefusal, RemoveTarget, Sessions, StartOutcome,
-    Workspace, git, start_argv,
+    AttachPlan, AttachTo, Checkout, CleanReport, RemoveOutcome, RemoveRefusal, RemoveTarget, Session, Sessions,
+    StartOutcome, Workspace, git, start_argv,
 };
 use crate::domain::SessionKey;
 use std::num::NonZeroU32;
@@ -163,35 +164,73 @@ pub(super) fn stop<M: Mux>(ws: &Workspace, mux: &M, key: SessionKey) -> Result<(
     }
 }
 
-fn remove_one<M: Mux>(ws: &Workspace, mux: &M, target: &RemoveTarget) -> Result<RemoveOutcome, SessionError> {
+/// What a remove does with work that no remote has: `D` archives it, and
+/// the remove after a merge and `c` leave the session as it is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Unsaved {
+    Refuse,
+    Archive,
+}
+
+fn remove_one<M: Mux>(
+    ws: &Workspace,
+    mux: &M,
+    target: &RemoveTarget,
+    unsaved: Unsaved,
+) -> Result<RemoveOutcome, SessionError> {
     let Some(row) = row(ws, mux, target.key)? else {
         return Err(SessionError::NoSession(target.key));
     };
     let git_err = SessionError::Git;
-    if git::has_uncommitted(row.worktree.as_path()).map_err(git_err)? {
-        return Ok(RemoveOutcome::Refused(RemoveRefusal::Uncommitted));
-    }
-    let merged = (row.checkout == Checkout::SessionBranch).then_some(target.merged_head.as_ref()).flatten();
+    let uncommitted = git::uncommitted_count(row.worktree.as_path()).map_err(git_err)?;
+    let on_branch = row.checkout == Checkout::SessionBranch;
+    let merged = on_branch.then_some(target.merged_head.as_ref()).flatten();
     let unpushed = git::unpushed_count(row.worktree.as_path(), &row.branch, merged)?;
-    if let Some(count) = NonZeroU32::new(unpushed) {
-        return Ok(RemoveOutcome::Refused(RemoveRefusal::Unpushed(count)));
-    }
+    let refusal = match NonZeroU32::new(unpushed) {
+        _ if uncommitted > 0 => Some(RemoveRefusal::Uncommitted),
+        count => count.map(RemoveRefusal::Unpushed),
+    };
+    let archive = match refusal {
+        None => None,
+        Some(why) if unsaved == Unsaved::Refuse || !on_branch => return Ok(RemoveOutcome::Refused(why)),
+        Some(_) => Some(Archive {
+            id: ArchiveId::now(target.key),
+            branch: row.branch.clone(),
+            harness: row.harness,
+            mode: row.mode,
+            unpushed,
+            uncommitted,
+        }),
+    };
     if let Some((window, _)) = &row.window {
         mux.stop(window)?;
     }
     mux.close_shells(&row.worktree)?;
-    git::remove_worktree(&ws.repo_root, row.worktree.as_path()).map_err(git_err)?;
+    if let Some(archive) = &archive {
+        archive::save(&ws.repo_root, row.worktree.as_path(), archive).map_err(git_err)?;
+    }
+    let force = if archive.is_some() { git::Force::Yes } else { git::Force::No };
+    git::remove_worktree(&ws.repo_root, row.worktree.as_path(), force).map_err(git_err)?;
     git::delete_branch(&ws.repo_root, &row.branch).map_err(git_err)?;
     git::remove_fork_remote(&ws.repo_root, &row.branch).map_err(git_err)?;
-    Ok(RemoveOutcome::Removed)
+    Ok(archive.map_or(RemoveOutcome::Removed, |a| RemoveOutcome::Archived(a.id)))
 }
 
-pub(super) fn remove<M: Mux>(ws: &Workspace, mux: &M, target: &RemoveTarget) -> Result<RemoveOutcome, SessionError> {
-    let outcome = remove_one(ws, mux, target)?;
-    if outcome == RemoveOutcome::Removed {
+fn remove_and_prune<M: Mux>(
+    ws: &Workspace,
+    mux: &M,
+    target: &RemoveTarget,
+    unsaved: Unsaved,
+) -> Result<RemoveOutcome, SessionError> {
+    let outcome = remove_one(ws, mux, target, unsaved)?;
+    if !matches!(outcome, RemoveOutcome::Refused(_)) {
         let _ = git::prune_worktrees(&ws.repo_root);
     }
     Ok(outcome)
+}
+
+pub(super) fn remove<M: Mux>(ws: &Workspace, mux: &M, target: &RemoveTarget) -> Result<RemoveOutcome, SessionError> {
+    remove_and_prune(ws, mux, target, Unsaved::Archive)
 }
 
 pub(super) fn stop_and_remove<M: Mux>(
@@ -200,20 +239,52 @@ pub(super) fn stop_and_remove<M: Mux>(
     target: &RemoveTarget,
 ) -> Result<RemoveOutcome, SessionError> {
     stop(ws, mux, target.key)?;
-    remove(ws, mux, target)
+    remove_and_prune(ws, mux, target, Unsaved::Refuse)
 }
 
 pub(super) fn clean<M: Mux>(ws: &Workspace, mux: &M, targets: &[RemoveTarget]) -> CleanReport {
     let mut report = CleanReport::default();
     for target in targets {
-        match remove_one(ws, mux, target) {
-            Ok(RemoveOutcome::Removed) => report.removed.push(target.key),
+        match remove_one(ws, mux, target, Unsaved::Refuse) {
+            Ok(RemoveOutcome::Removed | RemoveOutcome::Archived(_)) => report.removed.push(target.key),
             Ok(RemoveOutcome::Refused(why)) => report.skipped.push((target.key, why)),
             Err(err) => report.failed.push((target.key, err)),
         }
     }
     let _ = git::prune_worktrees(&ws.repo_root);
     report
+}
+
+/// Brings an archived session back: its branch at the archived tip, its
+/// worktree at the same path, its uncommitted files, and its markers. Then
+/// the archive goes. The agent's conversation is keyed by the worktree
+/// path, so a resume continues it.
+pub(super) fn restore<M: Mux>(ws: &Workspace, mux: &M, id: ArchiveId) -> Result<Session, SessionError> {
+    let git_err = SessionError::Git;
+    let Some(archive) = archive::read(&ws.repo_root, id).map_err(git_err)? else {
+        return Err(SessionError::NoArchive(id));
+    };
+    if row(ws, mux, id.key)?.is_some() {
+        return Err(SessionError::Restore(RestoreConflict::SessionExists(id.key)));
+    }
+    if git::branch_exists(&ws.repo_root, &archive.branch).map_err(git_err)? {
+        return Err(SessionError::Restore(RestoreConflict::BranchExists(archive.branch)));
+    }
+    let dir = worktree_dir_for(&ws.repo_root, id.key);
+    if dir.exists() {
+        return Err(SessionError::Restore(RestoreConflict::PathTaken(dir)));
+    }
+    clear_stale(ws, mux, &dir)?;
+    archive::branch_at_tip(&ws.repo_root, &archive).map_err(git_err)?;
+    markers::set_marker(&ws.repo_root, &archive.branch, id.key).map_err(git_err)?;
+    markers::set_harness(&ws.repo_root, &archive.branch, archive.harness).map_err(git_err)?;
+    markers::set_mode(&ws.repo_root, &archive.branch, archive.mode).map_err(git_err)?;
+    mux.add_worktree(ws.repo(), &dir, &archive.branch, None, id.key)?;
+    if archive.uncommitted > 0 {
+        archive::restore_files(&dir, id).map_err(git_err)?;
+    }
+    archive::delete(&ws.repo_root, id).map_err(git_err)?;
+    observe(ws, mux)?.remove(&id.key).ok_or(SessionError::NotVisibleAfterStart(id.key))
 }
 
 pub(super) fn send<M: Mux>(ws: &Workspace, mux: &M, key: SessionKey, text: &str) -> Result<(), SessionError> {

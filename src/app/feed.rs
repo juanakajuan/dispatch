@@ -119,13 +119,14 @@ pub(super) fn refresh_github(state: &mut State, cmds: &mut Vec<Cmd>) {
 pub(super) fn observed(state: &mut State, result: Result<Observation, SessionError>) -> Vec<Cmd> {
     state.observe.done();
     match result {
-        Ok(Observation { sessions, transcripts, work }) => {
+        Ok(Observation { sessions, transcripts, work, archives }) => {
             if state.sessions.iter().any(|(n, s)| went_idle(s.state, sessions.get(n).map(|s| s.state))) {
                 state.due.github_soon = true;
             }
             state.sessions = sessions;
             state.transcripts = transcripts;
             state.work = work;
+            state.archives = archives;
         }
         Err(e) => toast::error(state, toast::failed("Reading the sessions", e)),
     }

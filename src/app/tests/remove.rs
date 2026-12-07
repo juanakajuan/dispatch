@@ -65,10 +65,10 @@ fn another_key_between_the_presses_disarms() {
 fn a_press_after_the_selection_moved_to_another_issue_only_arms() {
     let mut state = on_session(SessionState::Exited);
     state.sessions.insert(issue_key(2), session(2, SessionState::Exited));
-    state.tabs.sessions.selected = Some(issue_key(3));
+    state.tabs.sessions.selected = Some(RowKey::Session(issue_key(3)));
     press(&mut state, key('D'));
     assert_eq!(state.armed, Some(Armed::Remove(issue_key(3))));
-    state.tabs.sessions.selected = Some(issue_key(2));
+    state.tabs.sessions.selected = Some(RowKey::Session(issue_key(2)));
     assert!(press(&mut state, key('D')).is_empty());
     assert_eq!(state.armed, Some(Armed::Remove(issue_key(2))));
 }

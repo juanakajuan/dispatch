@@ -113,7 +113,7 @@ fn a_problem_found_after_the_user_agreed_starts_a_session_on_the_pr_branch() {
     );
     assert_eq!(req.prompt, plan::fix_session_prompt(PrNumber(10), "main", MergeProblem::Conflict, MergeMethod::Rebase));
     assert!(state.starting.contains(&issue_key(3)));
-    assert_eq!((state.tab, state.tabs.sessions.selected), (Tab::Sessions, Some(issue_key(3))));
+    assert_eq!((state.tab, state.tabs.sessions.selected), (Tab::Sessions, Some(RowKey::Session(issue_key(3)))));
     assert_eq!(toast(&state), "PR #10 has a merge conflict with main. Starting a session for #3 to fix it.");
 }
 

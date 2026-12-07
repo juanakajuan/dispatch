@@ -73,23 +73,72 @@ fn changed(calls: &[String]) -> Vec<&str> {
     calls.iter().map(String::as_str).filter(|c| prefixes.iter().any(|p| c.starts_with(p))).collect()
 }
 
-#[test]
-fn a_dirty_worktree_is_refused_and_nothing_is_removed() {
-    let (ws, _) = started("remove-dirty", Tree::Dirty, 0, Window::Open);
-    let got = ws.remove(&target(142)).expect("an answer");
-    assert_eq!(got, RemoveOutcome::Refused(RemoveRefusal::Uncommitted));
-    assert!(changed(&fake::calls()).is_empty(), "{:?}", fake::calls());
+/// The calls that make the archive, with the time in its ref name cut off.
+fn archived(calls: &[String]) -> Vec<String> {
+    let steps = ["git add", "git write-tree", "git -c user.name=dispatch", "git update-ref"];
+    calls
+        .iter()
+        .filter(|c| steps.iter().any(|s| c.starts_with(s)))
+        .map(|c| c.split("refs/dispatch/archive/142/").next().unwrap_or(c).trim_end().to_string())
+        .collect()
 }
 
 #[test]
-fn unpushed_commits_are_refused_with_their_count() {
+fn a_dirty_worktree_is_archived_after_its_window_closes_then_removed_with_force() {
+    let (ws, base) = started("remove-dirty", Tree::Dirty, 0, Window::Open);
+    let got = ws.remove(&target(142)).expect("removed");
+    assert!(matches!(got, RemoveOutcome::Archived(id) if id.key == issue_key(142)), "{got:?}");
+    let dir = base.join("orbit/.claude/worktrees/142");
+    let calls = fake::calls();
+    let at = |prefix: &str| calls.iter().position(|c| c.starts_with(prefix)).expect(prefix);
+    assert!(at("tmux kill-window -t @8") < at("git add --all"), "{calls:?}");
+    assert!(at("git update-ref") < at("git worktree remove"), "{calls:?}");
+    assert_eq!(
+        archived(&calls),
+        [
+            "git add --all",
+            "git write-tree",
+            "git -c user.name=dispatch -c user.email=dispatch@localhost commit-tree --no-gpg-sign  -p HEAD -m dispatch-archive \
+             branch=fix/142-x harness=claude mode=implement unpushed=0 uncommitted=1",
+            "git update-ref",
+        ]
+    );
+    assert_eq!(
+        changed(&calls)[3..],
+        [&format!("git worktree remove --force {}", dir.display()), "git branch -D fix/142-x", "git worktree prune"]
+    );
+}
+
+#[test]
+fn unpushed_commits_are_archived_with_their_count() {
     let (ws, _) = started("remove-unpushed", Tree::Clean, 3, Window::Open);
-    let got = ws.remove(&target(142)).expect("an answer");
-    let three = NonZeroU32::new(3).expect("non-zero");
-    assert_eq!(got, RemoveOutcome::Refused(RemoveRefusal::Unpushed(three)));
+    let got = ws.remove(&target(142)).expect("removed");
+    assert!(matches!(got, RemoveOutcome::Archived(_)), "{got:?}");
     let calls = fake::calls();
     assert!(calls.iter().any(|c| c.starts_with("git rev-list --count fix/142-x HEAD --not --remotes")), "{calls:?}");
-    assert!(changed(&calls).is_empty(), "{calls:?}");
+    assert!(archived(&calls).iter().any(|c| c.ends_with("unpushed=3 uncommitted=0")), "{calls:?}");
+    assert!(calls.iter().any(|c| c == "git branch -D fix/142-x"), "{calls:?}");
+}
+
+#[test]
+fn a_failed_archive_removes_nothing() {
+    let (ws, base) = started("remove-archive-fails", Tree::Dirty, 0, Window::Gone);
+    let mut git = GitWorld::started();
+    fake::install(move |call| {
+        if call.starts_with("git update-ref") {
+            Err(fake::fail("git", 128, "fatal: reference already exists"))
+        } else if call.contains("status --porcelain") {
+            Ok(" M a\n".to_string())
+        } else if call.starts_with("git rev-list") {
+            Ok("0\n".to_string())
+        } else {
+            git.answer(call, &base).unwrap_or_else(|| Ok(String::new()))
+        }
+    });
+    let err = ws.remove(&target(142)).expect_err("the archive failed");
+    assert!(err.to_string().contains("reference already exists"), "{err}");
+    let calls = fake::calls();
+    assert!(!calls.iter().any(|c| c.starts_with("git worktree remove") || c.starts_with("git branch")), "{calls:?}");
 }
 
 #[test]
@@ -209,27 +258,18 @@ fn squash_merged_session_at_merged_head_is_removed_and_pruned() {
 }
 
 #[test]
-fn squash_merged_session_with_commits_beyond_merged_head_is_refused() {
+fn clean_skips_a_squash_merged_session_with_commits_beyond_merged_head() {
     let (ws, _) = started("remove-squash-extra", Tree::Clean, 2, Window::Open);
-    let got = ws.remove(&merged_target(142, HEAD_SHA)).expect("an answer");
+    let report = ws.clean(&[merged_target(142, HEAD_SHA)]);
     let two = NonZeroU32::new(2).expect("non-zero");
-    assert_eq!(got, RemoveOutcome::Refused(RemoveRefusal::Unpushed(two)));
+    assert_eq!(report.skipped, [(issue_key(142), RemoveRefusal::Unpushed(two))]);
     let calls = fake::calls();
     assert!(
         calls.iter().any(|c| c == &format!("git rev-list --count fix/142-x HEAD --not --remotes {HEAD_SHA}")),
         "{calls:?}"
     );
-    assert!(changed(&calls).is_empty(), "{calls:?}");
-}
-
-#[test]
-fn squash_merged_session_with_uncommitted_changes_is_refused_without_pruning() {
-    let (ws, _) = started("remove-squash-dirty", Tree::Dirty, 0, Window::Open);
-    let got = ws.remove(&merged_target(142, HEAD_SHA)).expect("an answer");
-    assert_eq!(got, RemoveOutcome::Refused(RemoveRefusal::Uncommitted));
-    let calls = fake::calls();
-    assert!(!calls.iter().any(|c| c.starts_with("git rev-parse") || c.starts_with("git rev-list")), "{calls:?}");
-    assert!(changed(&calls).is_empty(), "{calls:?}");
+    assert_eq!(changed(&calls), ["git worktree prune"]);
+    assert!(archived(&calls).is_empty(), "{calls:?}");
 }
 
 #[test]
@@ -274,20 +314,15 @@ fn missing_or_non_hex_merged_head_is_not_passed_to_rev_list() {
         }
     });
     let one = NonZeroU32::new(1).expect("non-zero");
-    assert_eq!(
-        ws.remove(&merged_target(142, HEAD_SHA)).expect("refused"),
-        RemoveOutcome::Refused(RemoveRefusal::Unpushed(one))
-    );
+    let skipped = |ws: &crate::session::Workspace, oid: &str| ws.clean(&[merged_target(142, oid)]).skipped;
+    assert_eq!(skipped(&ws, HEAD_SHA), [(issue_key(142), RemoveRefusal::Unpushed(one))]);
     let calls = fake::calls();
     assert!(calls.iter().any(|c| c.starts_with("git rev-parse")), "{calls:?}");
     assert!(calls.iter().any(|c| c == "git rev-list --count fix/142-x HEAD --not --remotes"), "{calls:?}");
 
     for bad in ["--all", "", "HEAD"] {
         let (ws, _) = started("remove-bad-oid", Tree::Clean, 1, Window::Gone);
-        assert_eq!(
-            ws.remove(&merged_target(142, bad)).expect("refused"),
-            RemoveOutcome::Refused(RemoveRefusal::Unpushed(one))
-        );
+        assert_eq!(skipped(&ws, bad), [(issue_key(142), RemoveRefusal::Unpushed(one))]);
         let calls = fake::calls();
         assert!(!calls.iter().any(|c| c.starts_with("git rev-parse")), "{bad}: {calls:?}");
         assert!(calls.iter().any(|c| c == "git rev-list --count fix/142-x HEAD --not --remotes"), "{bad}: {calls:?}");

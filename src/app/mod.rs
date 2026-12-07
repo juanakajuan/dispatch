@@ -24,7 +24,7 @@ use message::{message_key, sent};
 use mouse::{HitMap, HitTarget, on_mouse};
 use msg::{Cmd, Msg, ReadJob, SESSIONS_EVERY};
 use open::{copied, opened, page_url};
-use remove::{cleaned, removed};
+use remove::{archives_pruned, cleaned, removed, restored};
 use sessions::{attached, resumed, started, stopped};
 use summary::summary_overlay_key;
 use text_field::TextField;
@@ -151,6 +151,9 @@ pub struct State {
     pub transcripts: std::collections::BTreeMap<SessionKey, crate::transcript::Transcript>,
     /// What each session committed, left uncommitted, and pushed.
     pub work: crate::session::Works,
+    /// Sessions that `D` removed with work that no remote had. The Sessions
+    /// tab lists them only for `state:archived`.
+    pub archives: crate::session::Archives,
 }
 
 pub fn init(now: Instant, config: Config, context: Context) -> (State, Vec<Cmd>) {
@@ -182,6 +185,7 @@ pub fn init(now: Instant, config: Config, context: Context) -> (State, Vec<Cmd>)
         handed_off: BTreeMap::new(),
         transcripts: std::collections::BTreeMap::new(),
         work: crate::session::Works::new(),
+        archives: crate::session::Archives::new(),
         config,
     };
     let cmds = [
@@ -189,6 +193,7 @@ pub fn init(now: Instant, config: Config, context: Context) -> (State, Vec<Cmd>)
         state.prs.poll.request(ReadJob::FetchPrs),
         state.observe.request(ReadJob::ObserveSessions),
         Some(Cmd::Job(msg::Job::Read(ReadJob::FetchViewer))),
+        Some(Cmd::Job(msg::Job::Write(msg::WriteJob::PruneArchives(state.config.archive_days)))),
     ];
     (state, cmds.into_iter().flatten().collect())
 }
@@ -251,6 +256,8 @@ pub fn update(state: &mut State, msg: Msg) -> Vec<Cmd> {
             removed_after_merge(state, pr, method, key, session, result)
         }
         Msg::Cleaned(report) => cleaned(state, &report),
+        Msg::Restored { id, result } => restored(state, id, result),
+        Msg::ArchivesPruned(result) => archives_pruned(state, result),
         Msg::Opened { target, result } => opened(state, target, result),
         Msg::PageUrl { target, result } => page_url(state, target, result),
         Msg::Copied { target, result } => copied(state, target, result),

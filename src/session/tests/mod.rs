@@ -1,6 +1,7 @@
 //! Backend sims: each test installs a fake `proc` that answers the commands
 //! of one multiplexer and one shared fake git world.
 
+mod archive;
 mod detect;
 mod error;
 mod hc;

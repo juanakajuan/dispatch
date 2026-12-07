@@ -1,13 +1,13 @@
 use super::State;
 use super::feed::observe_now;
-use super::list::{current_session, pr_for_session};
+use super::list::{RowKey, current_session, jump_to, pr_for_session, selected_row};
 use super::merge::Armed;
 use super::msg::{Cmd, Job, WriteJob};
 use super::sessions::no_session;
 use super::toast;
 use crate::domain::{CommitOid, PrState, SessionKey};
 use crate::session::error::SessionError;
-use crate::session::{CleanReport, RemoveOutcome, RemoveRefusal, RemoveTarget, Session, SessionState};
+use crate::session::{ArchiveId, CleanReport, RemoveOutcome, RemoveRefusal, RemoveTarget, Session, SessionState};
 
 /// Safe to remove: Claude is not working in it, or its PR is merged, so the
 /// work is done and the job closes the window.
@@ -104,6 +104,13 @@ fn refusal_sentence(key: SessionKey, why: RemoveRefusal) -> String {
 pub(super) fn removed(state: &mut State, key: SessionKey, result: Result<RemoveOutcome, SessionError>) -> Vec<Cmd> {
     match result {
         Ok(RemoveOutcome::Removed) => toast::info(state, format!("Removed {key}'s worktree and branch.")),
+        Ok(RemoveOutcome::Archived(_)) => toast::info(
+            state,
+            format!(
+                "Removed {key}'s worktree and branch, and archived its unsaved work. \
+                 Filter with state:archived and press u to restore it."
+            ),
+        ),
         Ok(RemoveOutcome::Refused(why)) => toast::info(state, refusal_sentence(key, why)),
         Err(e) => toast::error(state, toast::failed(format!("Removing {key}"), e)),
     }
@@ -151,4 +158,55 @@ pub(super) fn cleaned(state: &mut State, report: &CleanReport) -> Vec<Cmd> {
         toast::error(state, msg);
     }
     observe_now(state)
+}
+
+/// The selected archive row, which `u` restores.
+fn selected_archive(state: &State) -> Option<ArchiveId> {
+    match selected_row(state)? {
+        RowKey::Archive(id) => Some(id),
+        RowKey::Issue(_) | RowKey::Pr(_) | RowKey::Session(_) => None,
+    }
+}
+
+pub(super) fn restorable(state: &State) -> bool {
+    selected_archive(state).is_some()
+}
+
+/// `u` on an archive row. The job checks again that nothing is in the way.
+pub(super) fn restore_key(state: &mut State) -> Vec<Cmd> {
+    let Some(id) = selected_archive(state) else {
+        toast::info(
+            state,
+            "Only an archived session can be restored. Filter with state:archived to list them.".to_string(),
+        );
+        return Vec::new();
+    };
+    toast::info(state, format!("Restoring {}…", id.key));
+    vec![Cmd::Job(Job::Write(WriteJob::Restore(id)))]
+}
+
+pub(super) fn restored(state: &mut State, id: ArchiveId, result: Result<Session, SessionError>) -> Vec<Cmd> {
+    let key = id.key;
+    match result {
+        Ok(session) => {
+            state.archives.remove(&id);
+            state.sessions.insert(key, session);
+            jump_to(state, RowKey::Session(key));
+            toast::info(state, format!("Restored {key}. Press a to resume it."));
+        }
+        Err(e) => toast::error(state, toast::failed(format!("Restoring {key}"), e)),
+    }
+    observe_now(state)
+}
+
+pub(super) fn archives_pruned(state: &mut State, result: Result<Vec<ArchiveId>, SessionError>) -> Vec<Cmd> {
+    match result {
+        Ok(gone) => {
+            for id in gone {
+                state.archives.remove(&id);
+            }
+        }
+        Err(e) => toast::error(state, toast::failed("Deleting old archives", e)),
+    }
+    Vec::new()
 }

@@ -106,6 +106,7 @@ pub(super) fn merge_target(state: &State) -> Result<&PullRequest, NoTarget> {
             (state.sessions.get(&n.into()).and_then(|s| pr_for_session(state, s)), NoTarget::NoPr(n))
         }
         RowKey::Session(SessionKey::Pr(n)) => (state.prs.items.iter().find(|p| p.number == n), NoTarget::NotListed(n)),
+        RowKey::Archive(_) => return Err(NoTarget::NothingSelected),
     };
     let pr = pr.ok_or(missing)?;
     match pr.state {
@@ -319,7 +320,7 @@ pub(super) fn removed_after_merge(
     result: Result<RemoveOutcome, SessionError>,
 ) -> Vec<Cmd> {
     match result {
-        Ok(RemoveOutcome::Removed) => {
+        Ok(RemoveOutcome::Removed | RemoveOutcome::Archived(_)) => {
             toast::info(state, format!("Merged PR {pr} ({method}) and removed {key}'s worktree and branch."));
         }
         Ok(RemoveOutcome::Refused(why)) => {

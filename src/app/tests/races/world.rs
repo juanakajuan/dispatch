@@ -66,7 +66,11 @@ impl World {
                 self.sessions.remove(&target.key);
                 Msg::Removed { key: target.key, result: Ok(RemoveOutcome::Removed) }
             }
-            WriteJob::Resume(..) | WriteJob::Clean(_) | WriteJob::SaveConfig { .. } => {
+            WriteJob::Resume(..)
+            | WriteJob::Clean(_)
+            | WriteJob::Restore(_)
+            | WriteJob::PruneArchives(_)
+            | WriteJob::SaveConfig { .. } => {
                 panic!("the explorer presses no key that sends {job:?}; model it before adding that key")
             }
         }
@@ -109,6 +113,7 @@ impl World {
                 sessions: self.sessions.clone(),
                 transcripts: BTreeMap::new(),
                 work: crate::session::Works::new(),
+                archives: crate::session::Archives::new(),
             })),
             ReadJob::FetchViewer => Msg::Viewer(Ok("viewer".to_string())),
             job @ (ReadJob::Open(_) | ReadJob::FetchPageUrl(_) | ReadJob::Diff(_)) => {

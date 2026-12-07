@@ -9,7 +9,7 @@ use crate::app::scrollbar::ScrollView;
 use crate::app::{self, State};
 use crate::domain::{Checks, Issue, IssueNumber, PageUrl, PrState, PullRequest, SessionKey};
 use crate::glyphs::Icons;
-use crate::session::{Checkout, Push, Session, SessionState, Work};
+use crate::session::{ArchiveId, Checkout, Push, Session, SessionState, Work};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
@@ -283,6 +283,26 @@ pub(super) fn row_parts(state: &State, key: RowKey, now: jiff::Timestamp, icons:
             let work = state.work.get(&n).map(|w| work_spans(*w, icons)).unwrap_or_default();
             RowParts { work, ..RowParts::new(glyph, name, summary, age) }
         }
+        RowKey::Archive(id) => archive_parts(state, id, now, icons),
+    }
+}
+
+/// An archived session: what it was for, its branch, the work it kept, and
+/// how long ago `D` archived it.
+fn archive_parts(state: &State, id: ArchiveId, now: jiff::Timestamp, icons: &Icons) -> RowParts {
+    let Some(a) = state.archives.get(&id) else {
+        return RowParts::new(Span::raw(" "), Name::empty(), Vec::new(), String::new());
+    };
+    let subject = subject_of(state, id.key);
+    let title = subject
+        .as_ref()
+        .map_or_else(|| vec![Span::raw(a.branch.as_str().to_string())], |s| markdown::title(s.title, Style::default()));
+    let name = Name::numbered(id.key, subject.as_ref().and_then(|s| s.url), title);
+    let summary = vec![span(format!("archived {}", a.branch.as_str()), palette::DIM)];
+    let work = Work { commits: a.unpushed, uncommitted: a.uncommitted, push: Push::NotPushed };
+    RowParts {
+        work: work_spans(work, icons),
+        ..RowParts::new(span(icons.exited, palette::DIM), name, summary, age(id.at, now))
     }
 }
 
@@ -389,7 +409,7 @@ fn group_style(group: Group) -> Style {
         | Group::Pr(PrGroup::ReadyForReview | PrGroup::Draft) => palette::HEADING,
         Group::Issue(IssueGroup::InReview | IssueGroup::Merged | IssueGroup::Open)
         | Group::Pr(PrGroup::Merged | PrGroup::Closed)
-        | Group::Session(SessionGroup::Exited | SessionGroup::Merged) => palette::DIM,
+        | Group::Session(SessionGroup::Exited | SessionGroup::Merged | SessionGroup::Archived) => palette::DIM,
     }
 }
 
