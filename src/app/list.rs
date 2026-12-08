@@ -108,14 +108,15 @@ pub enum RowKey {
     Archive(ArchiveId),
 }
 
-/// The page `o` opens for a row. A session row opens its issue or PR. Exhaustive,
-/// so a new row kind does not compile until it says what `o` opens.
-impl From<RowKey> for GithubRef {
-    fn from(key: RowKey) -> GithubRef {
-        match key {
-            RowKey::Issue(n) => GithubRef::Issue(n),
-            RowKey::Pr(n) => GithubRef::Pr(n),
-            RowKey::Session(key) | RowKey::Archive(ArchiveId { key, .. }) => key.into(),
+impl RowKey {
+    /// The page `o` opens for a row. A session row opens its issue or PR;
+    /// a new-issue session has none. Exhaustive, so a new row kind does not
+    /// compile until it says what `o` opens.
+    pub fn github_ref(self) -> Option<GithubRef> {
+        match self {
+            RowKey::Issue(n) => Some(GithubRef::Issue(n)),
+            RowKey::Pr(n) => Some(GithubRef::Pr(n)),
+            RowKey::Session(key) | RowKey::Archive(ArchiveId { key, .. }) => key.github_ref(),
         }
     }
 }
@@ -334,11 +335,15 @@ pub(super) fn sorted_rows(state: &State) -> Vec<RowKey> {
     }
 }
 
+/// What a new-issue session shows where an issue or PR title would be.
+pub const NEW_ISSUE_TITLE: &str = "New issue";
+
 /// The title of what a session is for: its issue or its PR.
 pub fn session_title(state: &State, key: SessionKey) -> &str {
     match key {
         SessionKey::Issue(n) => state.issues.items.iter().find(|i| i.number == n).map_or("", |i| i.title.as_str()),
         SessionKey::Pr(n) => state.prs.items.iter().find(|p| p.number == n).map_or("", |p| p.title.as_str()),
+        SessionKey::NewIssue(_) => NEW_ISSUE_TITLE,
     }
 }
 
@@ -363,6 +368,7 @@ fn facets(state: &State, key: RowKey) -> Facets<'_> {
             let base = state.issues.items.iter().find(|i| i.number == n).map(Facets::from).unwrap_or_default();
             Facets { group, checks: lead.map(|p| p.checks), has, is, ..base }
         }
+        RowKey::Session(SessionKey::NewIssue(_)) => Facets { group, has: vec![Has::Session], ..Facets::default() },
         RowKey::Pr(n) | RowKey::Session(SessionKey::Pr(n)) => {
             let Some(pr) = state.prs.items.iter().find(|p| p.number == n) else {
                 return Facets { group, has: vec![Has::Pr, Has::Session], ..Facets::default() };

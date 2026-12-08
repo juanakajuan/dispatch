@@ -11,6 +11,7 @@ fn numbers(state: &State) -> Vec<u32> {
         .map(|k| match k {
             RowKey::Issue(n) | RowKey::Session(SessionKey::Issue(n)) => n.0,
             RowKey::Pr(n) | RowKey::Session(SessionKey::Pr(n)) => n.0,
+            RowKey::Session(SessionKey::NewIssue(n)) => n.0,
             RowKey::Archive(_) => panic!("the sort tests list no archive"),
         })
         .collect()

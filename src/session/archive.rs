@@ -10,7 +10,7 @@
 use super::git::git;
 use super::markers::{mode_from_label, mode_label};
 use crate::config::Harness;
-use crate::domain::{BranchName, IssueNumber, Mode, ModelName, PrNumber, SessionKey};
+use crate::domain::{BranchName, DraftNumber, IssueNumber, Mode, ModelName, PrNumber, SessionKey};
 use crate::proc::ProcError;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -74,9 +74,10 @@ fn parse(text: &str) -> Archives {
 fn parse_line(line: &str) -> Option<Archive> {
     let (name, subject) = line.split_once(' ')?;
     let (dir, seconds) = name.strip_prefix(ARCHIVE_REFS)?.split_once('/')?;
-    let key = match dir.strip_prefix("pr-") {
-        Some(n) => SessionKey::Pr(PrNumber(n.parse().ok()?)),
-        None => SessionKey::Issue(IssueNumber(dir.parse().ok()?)),
+    let key = match (dir.strip_prefix("pr-"), dir.strip_prefix("new-")) {
+        (Some(n), _) => SessionKey::Pr(PrNumber(n.parse().ok()?)),
+        (_, Some(n)) => SessionKey::NewIssue(DraftNumber(n.parse().ok()?)),
+        _ => SessionKey::Issue(IssueNumber(dir.parse().ok()?)),
     };
     let at = jiff::Timestamp::from_second(seconds.parse().ok()?).ok()?;
     let mut words = subject.split(' ');
@@ -180,6 +181,31 @@ mod tests {
         );
         let pr = got.values().find(|a| a.id.key == SessionKey::Pr(PrNumber(7))).expect("the PR archive");
         assert_eq!((pr.harness, pr.mode), (Harness::Codex, Mode::PlanFirst));
+    }
+
+    #[test]
+    fn a_new_issue_archive_reads_back_from_its_new_dir() {
+        let archive = Archive {
+            id: ArchiveId {
+                key: SessionKey::NewIssue(DraftNumber(3)),
+                at: jiff::Timestamp::from_second(60).expect("time"),
+            },
+            branch: BranchName::parse("dispatch/new-issue-3").expect("branch"),
+            harness: Harness::Claude,
+            mode: Mode::Implement,
+            model: None,
+            unpushed: 0,
+            uncommitted: 1,
+        };
+        let line = format!("{} {}", archive.id.ref_name(), subject(&archive));
+        assert!(line.starts_with("refs/dispatch/archive/new-3/60 "), "{line}");
+        assert_eq!(parse_line(&line), Some(archive));
+        assert_eq!(
+            parse_line(
+                "refs/dispatch/archive/new-x/60 dispatch-archive branch=a harness=claude mode=plan unpushed=0 uncommitted=0"
+            ),
+            None
+        );
     }
 
     #[test]

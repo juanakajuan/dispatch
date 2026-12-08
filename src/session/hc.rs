@@ -295,6 +295,7 @@ fn open_window(repo_root: &Path, dir: &WorktreePath, key: SessionKey, argv: &[St
         match key {
             SessionKey::Issue(n) => format!("dispatch.issue={}", n.0),
             SessionKey::Pr(n) => format!("dispatch.pr={}", n.0),
+            SessionKey::NewIssue(n) => format!("dispatch.new={}", n.0),
         },
     ];
     run_terminal(dir, &labels, argv)

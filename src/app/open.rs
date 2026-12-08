@@ -9,8 +9,12 @@ use crate::github::GhError;
 /// `o`: the target is fixed at the key press, so a refresh before the job
 /// runs can not change what opens.
 pub(super) fn open_key(state: &mut State) -> Vec<Cmd> {
-    let Some(target) = selected_row(state).map(GithubRef::from) else {
+    let Some(row) = selected_row(state) else {
         toast::info(state, "Nothing to open.".to_string());
+        return Vec::new();
+    };
+    let Some(target) = row.github_ref() else {
+        toast::info(state, "A new-issue session has no GitHub page yet.".to_string());
         return Vec::new();
     };
     match state.context.open_with {

@@ -1,12 +1,12 @@
 //! `git config branch.<b>.dispatch-*`: what dispatch keeps on a branch.
 //! `dispatch-issue <n>` marks an issue session, `dispatch-pr <n>` a PR
-//! session, `dispatch-harness <label>` the harness the session runs,
+//! session, `dispatch-new <n>` a new-issue session, `dispatch-harness <label>` the harness the session runs,
 //! `dispatch-mode plan` a session that started as plan first, and
 //! `dispatch-model <name>` the model it started on.
 
 use super::git::git;
 use crate::config::Harness;
-use crate::domain::{BranchName, IssueNumber, Mode, ModelName, PrNumber, SessionKey};
+use crate::domain::{BranchName, DraftNumber, IssueNumber, Mode, ModelName, PrNumber, SessionKey};
 use crate::proc::ProcError;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -48,7 +48,7 @@ pub(super) fn mode_from_label(label: &str) -> Option<Mode> {
 }
 
 pub(super) fn list_markers(root: &Path) -> Result<Marked, ProcError> {
-    match git(root, ["config", "--get-regexp", r"^branch\..*\.dispatch-(issue|pr|harness|mode|model)$"]) {
+    match git(root, ["config", "--get-regexp", r"^branch\..*\.dispatch-(issue|pr|new|harness|mode|model)$"]) {
         Ok(t) => Ok(parse_markers(&t)),
         Err(e) if e.exit_code() == Some(1) => Ok(Marked::default()),
         Err(e) => Err(e),
@@ -87,9 +87,14 @@ fn parse_markers(text: &str) -> Marked {
             continue;
         }
         let Ok(n) = value.parse() else { continue };
-        let (name, session) = match (rest.strip_suffix(".dispatch-issue"), rest.strip_suffix(".dispatch-pr")) {
-            (Some(b), _) => (b, SessionKey::Issue(IssueNumber(n))),
-            (_, Some(b)) => (b, SessionKey::Pr(PrNumber(n))),
+        let (name, session) = match (
+            rest.strip_suffix(".dispatch-issue"),
+            rest.strip_suffix(".dispatch-pr"),
+            rest.strip_suffix(".dispatch-new"),
+        ) {
+            (Some(b), _, _) => (b, SessionKey::Issue(IssueNumber(n))),
+            (_, Some(b), _) => (b, SessionKey::Pr(PrNumber(n))),
+            (_, _, Some(b)) => (b, SessionKey::NewIssue(DraftNumber(n))),
             _ => continue,
         };
         let Ok(branch) = BranchName::parse(name) else { continue };
@@ -104,6 +109,7 @@ pub(super) fn set_marker(root: &Path, branch: &BranchName, key: SessionKey) -> R
     let (suffix, n) = match key {
         SessionKey::Issue(n) => ("issue", n.0),
         SessionKey::Pr(n) => ("pr", n.0),
+        SessionKey::NewIssue(n) => ("new", n.0),
     };
     git(root, ["config".to_string(), format!("branch.{}.dispatch-{suffix}", branch.as_str()), n.to_string()])
         .map(|_| ())
@@ -239,6 +245,22 @@ mod tests {
         fake::install(|_| Ok(String::new()));
         set_marker(Path::new("/"), &branch("fix/1-a"), SessionKey::Pr(PrNumber(7))).expect("ok");
         assert_eq!(fake::calls(), ["git config branch.fix/1-a.dispatch-pr 7"]);
+    }
+
+    #[test]
+    fn new_issue_markers_round_trip_and_never_beat_an_issue_marker() {
+        fake::install(|_| Ok(String::new()));
+        let key = SessionKey::NewIssue(DraftNumber(2));
+        set_marker(Path::new("/"), &branch("dispatch/new-issue-2"), key).expect("ok");
+        assert_eq!(fake::calls(), ["git config branch.dispatch/new-issue-2.dispatch-new 2"]);
+        let text = "branch.dispatch/new-issue-2.dispatch-new 2\n\
+                    branch.dispatch/new-issue-x.dispatch-new x\n\
+                    branch.both.dispatch-new 5\n\
+                    branch.both.dispatch-issue 3\n";
+        let m = parse_markers(text).sessions;
+        assert_eq!(m[&branch("dispatch/new-issue-2")], key);
+        assert_eq!(m[&branch("both")], SessionKey::Issue(IssueNumber(3)));
+        assert!(!m.contains_key(&branch("dispatch/new-issue-x")));
     }
 
     #[test]

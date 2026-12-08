@@ -191,6 +191,7 @@ fn subject_of(state: &State, key: SessionKey) -> Option<Subject<'_>> {
         SessionKey::Pr(p) => {
             state.prs.items.iter().find(|r| r.number == p).map(|r| Subject { title: &r.title, url: r.url.as_ref() })
         }
+        SessionKey::NewIssue(_) => Some(Subject { title: app::list::NEW_ISSUE_TITLE, url: None }),
     }
 }
 
