@@ -12,6 +12,7 @@ use crate::session::{
     StartOutcome, Works,
 };
 use crate::transcript::Transcript;
+use crate::viewer::Viewer;
 use crossterm::event::{KeyEvent, MouseEvent};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -84,6 +85,11 @@ pub enum Msg {
         target: GithubRef,
         result: Result<String, GhError>,
     },
+    /// Where the herdr app is, for `o`.
+    ViewerFound {
+        target: GithubRef,
+        viewer: Viewer,
+    },
     Copied {
         target: GithubRef,
         result: Result<String, CopyError>,
@@ -150,8 +156,11 @@ pub enum ReadJob {
     /// Open the page in the browser. No inflight flag: two presses may open
     /// two tabs, which is what the user asked for.
     Open(GithubRef),
-    /// Look up the page URL, for `OpenWith::Clipboard`.
+    /// Look up the page URL, to copy it.
     FetchPageUrl(GithubRef),
+    /// `o` under `OpenWith::Herdr`: find out where the herdr app is before
+    /// opening or copying the page.
+    FindViewer(GithubRef),
     /// The session's worktree changes, for the `d` overlay.
     Diff(SessionKey),
 }

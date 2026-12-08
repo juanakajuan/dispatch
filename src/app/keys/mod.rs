@@ -8,12 +8,12 @@ use super::merge::{Armed, merge_key};
 use super::message::open_message;
 use super::msg::Cmd;
 use super::new_issue::new_issue_key;
-use super::open::open_key;
+use super::open::{copy_key, open_key};
 use super::rebase::rebase_key;
 use super::remove::{clean_key, remove_key, restore_key};
 use super::sessions::{attach_key, shell_key, start_key, stop_key};
 use super::summary::summary_key;
-use super::{Focus, OpenWith, State};
+use super::{Focus, State};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 mod bar;
@@ -44,6 +44,7 @@ pub enum Action {
     Clean,
     Restore,
     Open,
+    CopyUrl,
     Merge,
     Refresh,
     Filter,
@@ -111,7 +112,11 @@ pub enum When {
     HasMergedSessions,
     /// The selection has an open or draft PR.
     Mergeable,
-    OpenWith(OpenWith),
+    /// The selection has a GitHub page, and `o` opens it in a browser, or
+    /// asks the herdr app first.
+    PageOpens,
+    /// The selection has a GitHub page, and `o` copies its URL.
+    PageCopies,
 }
 
 pub struct BarEntry {
@@ -313,11 +318,15 @@ pub static BINDINGS: &[Binding] = &[
         keys: &[Key::Char('o')],
         action: Action::Open,
         group: KeyGroup::PullRequests,
-        desc: "open on GitHub, or copy the URL",
-        bar: &[
-            bar("open on GitHub", When::OpenWith(OpenWith::Browser)),
-            bar("copy URL", When::OpenWith(OpenWith::Clipboard)),
-        ],
+        desc: "open on GitHub, or copy the URL from afar",
+        bar: &[bar("open on GitHub", When::PageOpens), bar("copy URL", When::PageCopies)],
+    },
+    Binding {
+        keys: &[Key::Char('y')],
+        action: Action::CopyUrl,
+        group: KeyGroup::PullRequests,
+        desc: "copy the GitHub URL",
+        bar: &[bar("copy URL", When::PageOpens)],
     },
     Binding {
         keys: &[Key::Char('r')],
@@ -405,6 +414,7 @@ pub(super) fn act(state: &mut State, action: Action, armed: Option<&Armed>) -> V
         Action::Clean => return clean_key(state, armed),
         Action::Restore => return restore_key(state),
         Action::Open => return open_key(state),
+        Action::CopyUrl => return copy_key(state),
         Action::Merge => return merge_key(state, armed),
         Action::Refresh => {
             let mut cmds = Vec::new();

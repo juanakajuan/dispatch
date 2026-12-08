@@ -6,7 +6,7 @@ use crate::app::merge::merge_target;
 use crate::app::remove::{has_merged_sessions, removable, restorable};
 use crate::app::sessions::{can_start, s_goes_to_session};
 use crate::app::summary::has_transcript_summary;
-use crate::app::{Focus, State};
+use crate::app::{Focus, OpenWith, State};
 use crate::session::SessionState;
 use crossterm::event::KeyCode;
 
@@ -110,9 +110,8 @@ fn holds(state: &State, when: When) -> bool {
         When::Restorable => restorable(state),
         When::HasMergedSessions => state.tab == Tab::Sessions && has_merged_sessions(state),
         When::Mergeable => merge_target(state).is_ok(),
-        When::OpenWith(with) => {
-            selected_row(state).and_then(RowKey::github_ref).is_some() && state.context.open_with == with
-        }
+        When::PageOpens => has_page(state) && state.context.open_with != OpenWith::Clipboard,
+        When::PageCopies => has_page(state) && state.context.open_with == OpenWith::Clipboard,
     }
 }
 
@@ -131,4 +130,8 @@ pub(in crate::app) fn key_bar(state: &State) -> Vec<Hint> {
         .filter(|(e, _)| holds(state, e.when))
         .map(|(e, key)| hint(key, e.desc))
         .collect()
+}
+
+fn has_page(state: &State) -> bool {
+    selected_row(state).and_then(RowKey::github_ref).is_some()
 }

@@ -25,7 +25,7 @@ use message::{message_key, sent};
 use mouse::{HitMap, HitTarget, on_mouse};
 use msg::{Cmd, Msg, ReadJob, SESSIONS_EVERY};
 use new_issue::{NewIssueDialog, new_issue_dialog_key};
-use open::{copied, opened, page_url};
+use open::{copied, opened, page_url, viewer_found};
 use remove::{archives_pruned, cleaned, removed, restored};
 use sessions::{attached, resumed, started, stopped};
 use summary::summary_overlay_key;
@@ -121,13 +121,18 @@ impl Default for Context {
     }
 }
 
-/// What `o` does with a page. Over SSH, `gh --web` opens a browser on the
-/// remote machine, so dispatch copies the URL to the local clipboard instead.
+/// What `o` does with a page. `gh --web` opens a browser on the machine that
+/// runs dispatch, so where the screen is on another machine, dispatch copies
+/// the URL to that screen's clipboard instead.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum OpenWith {
     #[default]
     Browser,
+    /// Over SSH.
     Clipboard,
+    /// In a herdr-core terminal: a herdr app on another machine can connect
+    /// or leave at any time, so each press asks first (`ReadJob::FindViewer`).
+    Herdr,
 }
 
 pub struct State {
@@ -292,6 +297,7 @@ pub fn update(state: &mut State, msg: Msg) -> Vec<Cmd> {
         Msg::ArchivesPruned(result) => archives_pruned(state, result),
         Msg::Opened { target, result } => opened(state, target, result),
         Msg::PageUrl { target, result } => page_url(state, target, result),
+        Msg::ViewerFound { target, viewer } => viewer_found(state, target, viewer),
         Msg::Copied { target, result } => copied(state, target, result),
         Msg::Sent { key, kind, result } => sent(state, key, kind, result),
         Msg::Merged { ask, run } => merged(state, ask, run),

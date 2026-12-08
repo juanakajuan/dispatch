@@ -29,6 +29,7 @@ mod sort;
 mod testutil;
 mod transcript;
 mod ui;
+mod viewer;
 
 use app::msg::{Cmd, Msg};
 use app::{Context, OpenWith};
@@ -114,10 +115,15 @@ fn event_loop(terminal: &mut ratatui::DefaultTerminal, ws: &Workspace, config: c
     let repo_name = ws.repo_root().file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     #[expect(
         clippy::disallowed_methods,
-        reason = "boundary: over SSH, a URL opens through the local clipboard, not a remote browser"
+        reason = "boundary: over SSH or a remote herdr app, a URL opens through the screen's clipboard, not a browser here"
     )]
-    let over_ssh = std::env::var_os("SSH_CONNECTION").is_some() || std::env::var_os("SSH_TTY").is_some();
-    let open_with = if over_ssh { OpenWith::Clipboard } else { OpenWith::Browser };
+    let open_with = if std::env::var_os("SSH_CONNECTION").is_some() || std::env::var_os("SSH_TTY").is_some() {
+        OpenWith::Clipboard
+    } else if std::env::var_os("HC_TERMINAL_SOCKET").is_some() {
+        OpenWith::Herdr
+    } else {
+        OpenWith::Browser
+    };
     let context = Context { repo_name, open_with, start_preview: ws.start_preview(), base: ws.base().clone() };
     let (mut state, mut cmds) = app::init(Instant::now(), config, context);
     let mut pending: Vec<Msg> = Vec::new();
