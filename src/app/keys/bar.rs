@@ -1,7 +1,7 @@
 use super::{BINDINGS, Binding, Key, When, labels};
 use crate::app::batch::markable;
 use crate::app::dialog::DialogField;
-use crate::app::list::{Tab, closed_issue_of_pr, current_session, is_behind, selected_row};
+use crate::app::list::{RowKey, Tab, closed_issue_of_pr, current_session, is_behind, selected_row};
 use crate::app::merge::merge_target;
 use crate::app::remove::{has_merged_sessions, removable, restorable};
 use crate::app::sessions::{can_start, s_goes_to_session};
@@ -110,7 +110,9 @@ fn holds(state: &State, when: When) -> bool {
         When::Restorable => restorable(state),
         When::HasMergedSessions => state.tab == Tab::Sessions && has_merged_sessions(state),
         When::Mergeable => merge_target(state).is_ok(),
-        When::OpenWith(with) => selected_row(state).is_some() && state.context.open_with == with,
+        When::OpenWith(with) => {
+            selected_row(state).and_then(RowKey::github_ref).is_some() && state.context.open_with == with
+        }
     }
 }
 

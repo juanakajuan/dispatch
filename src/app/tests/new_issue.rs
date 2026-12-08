@@ -127,6 +127,10 @@ fn o_m_and_a_on_a_new_issue_session_refuse_without_a_command() {
     state.sessions.insert(draft(1), s);
     press(&mut state, key('3'));
     assert_eq!(selected_row(&state), Some(RowKey::Session(draft(1))));
+    assert!(
+        !crate::app::keys::key_bar(&state).iter().any(|h| h.desc == "open on GitHub"),
+        "the key bar offers no page to open"
+    );
 
     assert!(press(&mut state, key('o')).is_empty());
     assert_eq!(toast(&state), "A new-issue session has no GitHub page yet.");
