@@ -1,5 +1,5 @@
 use crate::domain::Mode;
-use crate::session::request::{branch_for, prompt_for, prompt_for_pr, start_defaults};
+use crate::session::request::{branch_for, prompt_for, prompt_for_new_issue, prompt_for_pr, start_defaults};
 use crate::testutil::{issue, pr};
 
 #[test]
@@ -48,4 +48,13 @@ fn a_pr_prompt_names_the_pr_and_the_gh_commands_and_no_branch() {
          and push to the PR's branch."
     );
     assert!(!prompt_for_pr(&pr).contains("dep-bump"));
+}
+
+#[test]
+fn the_new_issue_prompt_has_the_agent_file_the_issue_and_carries_the_description_whole() {
+    let prompt = prompt_for_new_issue("dark mode\n\nfor the board");
+    for want in ["gh issue list --search", "gh label list", "gh issue create", "Do not change any code"] {
+        assert!(prompt.contains(want), "missing {want:?} in\n{prompt}");
+    }
+    assert!(prompt.ends_with("dark mode\n\nfor the board\n\"\"\""), "{prompt}");
 }

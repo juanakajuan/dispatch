@@ -50,6 +50,7 @@ pub(super) enum NoTarget {
     NotListed(PrNumber),
     NoPr(IssueNumber),
     NotOpen(PrNumber),
+    NewIssue,
 }
 
 impl fmt::Display for NoTarget {
@@ -59,6 +60,7 @@ impl fmt::Display for NoTarget {
             NoTarget::NotListed(n) => write!(f, "PR {n} is not in the list."),
             NoTarget::NoPr(n) => write!(f, "{n} has no PR yet."),
             NoTarget::NotOpen(n) => write!(f, "PR {n} is not open."),
+            NoTarget::NewIssue => f.write_str("A new-issue session has no PR."),
         }
     }
 }
@@ -106,6 +108,7 @@ pub(super) fn merge_target(state: &State) -> Result<&PullRequest, NoTarget> {
             (state.sessions.get(&n.into()).and_then(|s| pr_for_session(state, s)), NoTarget::NoPr(n))
         }
         RowKey::Session(SessionKey::Pr(n)) => (state.prs.items.iter().find(|p| p.number == n), NoTarget::NotListed(n)),
+        RowKey::Session(SessionKey::NewIssue(_)) => return Err(NoTarget::NewIssue),
         RowKey::Archive(_) => return Err(NoTarget::NothingSelected),
     };
     let pr = pr.ok_or(missing)?;

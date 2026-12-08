@@ -7,6 +7,7 @@ use super::menus::SettingsMenu;
 use super::merge::{Armed, merge_key};
 use super::message::open_message;
 use super::msg::Cmd;
+use super::new_issue::new_issue_key;
 use super::open::open_key;
 use super::rebase::rebase_key;
 use super::remove::{clean_key, remove_key, restore_key};
@@ -34,6 +35,7 @@ pub enum Action {
     Down,
     Up,
     Start,
+    NewIssue,
     Mark,
     Enter,
     Attach,
@@ -88,6 +90,7 @@ impl KeyGroup {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum When {
     Always,
+    OnIssuesTab,
     CanStart,
     /// `s` goes to the session the selected row already has.
     GoesToSession,
@@ -205,6 +208,13 @@ pub static BINDINGS: &[Binding] = &[
         group: KeyGroup::Sessions,
         desc: "start a session, or go to the row's session",
         bar: &[bar("start session", When::CanStart), bar("go to session", When::GoesToSession)],
+    },
+    Binding {
+        keys: &[Key::Char('n')],
+        action: Action::NewIssue,
+        group: KeyGroup::Sessions,
+        desc: "describe a new issue, and an agent files it",
+        bar: &[bar("describe an issue", When::OnIssuesTab)],
     },
     Binding {
         keys: &[Key::Char(' ')],
@@ -380,6 +390,7 @@ pub(super) fn act(state: &mut State, action: Action, armed: Option<&Armed>) -> V
         Action::Down => move_selection(state, Move::Down),
         Action::Up => move_selection(state, Move::Up),
         Action::Start => return start_key(state),
+        Action::NewIssue => return new_issue_key(state),
         Action::Mark => mark_key(state),
         Action::Enter => match state.tab {
             Tab::Issues => return start_key(state),

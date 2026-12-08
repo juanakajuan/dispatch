@@ -1,4 +1,5 @@
 use super::{GitWorld, launch, req, workspace};
+use crate::domain::SessionKey;
 use crate::proc::fake;
 use crate::session::mux::Backend;
 use crate::session::{AttachPlan, AttachTo, SessionState, Workspace, hc};
@@ -363,6 +364,22 @@ fn a_pr_terminal_carries_the_pr_label_not_the_issue_label() {
     let _ = hc::Hc { place: hc::Place::Outside, path: None }.open(repo, &dir, pr_key(7), &["claude".to_string()]);
     let run = fake::calls().pop().expect("a call");
     assert!(run.contains("--label dispatch.pr=7") && !run.contains("dispatch.issue"), "{run}");
+}
+
+#[test]
+fn hc_labels_a_new_issue_terminal_with_its_draft_number() {
+    use crate::session::mux::{Mux, Repo};
+    let base = temp_dir("hc-new-label");
+    let dir = base.join("orbit/.claude/worktrees/new-2");
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    fake::install(|_| Ok(String::new()));
+    let root = base.join("orbit");
+    let repo = Repo { root: &root, git_common_dir: &root.join(".git") };
+    let dir = crate::domain::WorktreePath::from_observed(dir.to_str().expect("utf8")).expect("dir");
+    let key = SessionKey::NewIssue(crate::domain::DraftNumber(2));
+    let _ = hc::Hc { place: hc::Place::Outside, path: None }.open(repo, &dir, key, &["claude".to_string()]);
+    let run = fake::calls().pop().expect("a call");
+    assert!(run.contains("--label dispatch.new=2") && !run.contains("dispatch.issue"), "{run}");
 }
 
 #[test]

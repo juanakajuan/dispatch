@@ -20,6 +20,17 @@ pub struct IssueNumber(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PrNumber(pub u32);
 
+/// The number of a new-issue session. It counts this dispatch's own drafts,
+/// so it never mixes with a GitHub number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct DraftNumber(pub u32);
+
+impl std::fmt::Display for DraftNumber {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Draft {}", self.0)
+    }
+}
+
 impl std::fmt::Display for IssueNumber {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "#{}", self.0)

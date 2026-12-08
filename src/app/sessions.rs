@@ -180,6 +180,7 @@ pub(super) fn start_again(state: &mut State, key: SessionKey) {
             .iter()
             .find(|p| p.number == n)
             .and_then(|pr| head_start(pr).ok().map(|(branch, from)| open_pr_dialog(pr, &branch, from, models))),
+        SessionKey::NewIssue(_) => None,
     };
     if let Some(dialog) = dialog {
         state.focus = Focus::Dialog(Box::new(dialog));
@@ -188,6 +189,10 @@ pub(super) fn start_again(state: &mut State, key: SessionKey) {
         let what = match key {
             SessionKey::Issue(_) => "issue",
             SessionKey::Pr(_) => "PR",
+            SessionKey::NewIssue(_) => {
+                toast::error(state, format!("{key} has no conversation to continue. Describe the issue again with n."));
+                return;
+            }
         };
         toast::error(state, format!("{key} has no conversation to continue, and the {what} is not listed."));
     }

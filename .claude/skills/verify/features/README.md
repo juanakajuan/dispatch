@@ -43,6 +43,7 @@ If you change a key, a screen, or a flow, update its recipe here in the same com
 - [Issue and PR lists](./lists.md): tabs, fetch freshness, refresh, filter, sort, PR icons on issue rows.
 - [Start a session](./start-session.md): the start dialog for an issue or a PR, its fields, and the worktree, marker, and window it makes.
 - [Start several sessions](./batch-start.md): Space marks issues, and one dialog starts a session for each.
+- [Describe a new issue](./new-issue.md): `n` opens a dialog, and an agent session files the issue.
 - [Sessions](./sessions.md): session states, attach, stop, resume, remove, archive and restore, and bulk clean.
 - [Merge](./merge.md): the two-press `m` flow, direct merge, the fix session (for an issue or for the PR), and the handoff to an agent.
 - [Open on GitHub](./open-on-github.md): `o` on an issue, a PR, or a session.

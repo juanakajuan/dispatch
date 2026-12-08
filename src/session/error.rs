@@ -1,7 +1,7 @@
 use super::archive::ArchiveId;
 use super::tmux::WindowId;
 use super::worktree::WORKTREES_DIR;
-use crate::domain::{BranchName, GithubRef, OriginRef, SessionKey};
+use crate::domain::{BranchName, OriginRef, SessionKey};
 use crate::proc::ProcError;
 use std::fmt;
 use std::path::PathBuf;
@@ -58,6 +58,10 @@ pub enum StartConflict {
     PathTaken(PathBuf),
 }
 
+fn owner_words(key: SessionKey) -> String {
+    key.github_ref().map_or_else(|| format!("the {key} session"), |r| r.to_string())
+}
+
 impl fmt::Display for StartConflict {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -65,7 +69,7 @@ impl fmt::Display for StartConflict {
                 write!(f, "branch {} is already checked out in {}", branch.as_str(), path.display())
             }
             StartConflict::BranchBelongsTo { branch, key } => {
-                write!(f, "branch {} already belongs to {}", branch.as_str(), GithubRef::from(*key))
+                write!(f, "branch {} already belongs to {}", branch.as_str(), owner_words(*key))
             }
             StartConflict::PathTaken(path) => {
                 write!(f, "{} exists and is not a git worktree. Move it away and start again.", path.display())
