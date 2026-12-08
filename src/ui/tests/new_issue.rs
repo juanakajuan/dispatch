@@ -62,3 +62,39 @@ fn a_new_issue_session_row_shows_its_draft_and_a_fixed_title() {
     let screen = text(&render(&state, 120, 30));
     assert!(screen.contains("Draft 1 New issue"), "{screen}");
 }
+
+fn type_text(state: &mut State, s: &str) {
+    for c in s.chars() {
+        send(state, KeyCode::Char(c));
+    }
+}
+
+#[test]
+fn a_long_line_wraps_inside_the_field_and_its_start_stays_in_view() {
+    let mut state = full_state();
+    open_new_issue(&mut state);
+    let words: Vec<String> = (1..=30).map(|n| format!("word{n:02}")).collect();
+    type_text(&mut state, &words.join(" "));
+    let screen = text(&render(&state, 120, 30));
+    for want in &words {
+        assert!(screen.contains(want.as_str()), "every word stays in view, missing {want:?} in\n{screen}");
+    }
+    let rows_with_words = screen.lines().filter(|l| l.contains("word")).count();
+    assert!(rows_with_words >= 3, "the line wraps onto more rows:\n{screen}");
+    let Focus::NewIssue(d) = &state.focus else { panic!("dialog open") };
+    assert_eq!(d.text.lines(), [words.join(" ")], "wrapping adds no newlines to the text");
+}
+
+#[test]
+fn text_taller_than_the_field_scrolls_down_to_keep_the_cursor_in_view() {
+    let mut state = full_state();
+    open_new_issue(&mut state);
+    for n in 1..=20 {
+        type_text(&mut state, &format!("line{n:02}"));
+        send(&mut state, KeyCode::Enter);
+    }
+    type_text(&mut state, "last words");
+    let screen = text(&render(&state, 120, 30));
+    assert!(screen.contains("last words"), "{screen}");
+    assert!(!screen.contains("line01"), "the first lines scroll out of view:\n{screen}");
+}
