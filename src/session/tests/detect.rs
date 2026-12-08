@@ -20,8 +20,23 @@ fn env(herdr: bool, tmux: bool) -> MuxEnv {
         herdr_workspace: herdr.then(|| "w1".to_string()),
         tmux: tmux.then(|| "/tmp/tmux-1000/default,1,0".to_string()),
         hc_socket: None,
-        path: Some("/u/bin:/bin".to_string()),
+        path: Some(app_cli_path()),
     }
+}
+
+/// A `PATH` whose first folder holds an executable `herdr-app`, as in a
+/// terminal of the app on the machine the app runs on.
+fn app_cli_path() -> String {
+    static PATH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = crate::testutil::temp_dir("detect-app-cli");
+        let cli = bin.join("herdr-app");
+        std::fs::write(&cli, "#!/bin/sh\n").expect("write");
+        std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+        format!("{}:/bin", bin.display())
+    })
+    .clone()
 }
 
 fn in_app(env: MuxEnv) -> MuxEnv {
@@ -63,7 +78,7 @@ fn the_herdr_app_is_chosen_by_setting_or_by_its_socket() {
     use Multiplexer::{Auto, Herdr, HerdrApp, Tmux};
     let tmux_detached = Backend::Tmux(tmux::Place::Detached { session_name: "dispatch-orbit".to_string() });
     let herdr_inside = Backend::Herdr(herdr::Place::detect(Some("1"), Some("w1"), "orbit").expect("inside"));
-    let hc = |place| Backend::Hc(hc::Hc { place, path: Some("/u/bin:/bin".to_string()) });
+    let hc = |place| Backend::Hc(hc::Hc { place, path: Some(app_cli_path()) });
     let (app, outside) = (hc(hc::Place::App), hc(hc::Place::Outside));
     let table = [
         (Auto, in_app(env(false, false)), &app),
@@ -93,6 +108,29 @@ fn the_herdr_app_is_chosen_by_setting_or_by_its_socket() {
         detect_mux(HerdrApp, &env(false, false), std::path::Path::new("/w/orbit")),
         Err(SetupError::ProgramMissing("hc"))
     ));
+}
+
+#[test]
+fn in_a_remote_app_terminal_without_the_app_cli_attach_uses_hc() {
+    use Multiplexer::{Auto, HerdrApp};
+    use std::os::unix::fs::PermissionsExt;
+    let bin = crate::testutil::temp_dir("detect-no-app-cli");
+    let not_runnable = bin.join("herdr-app");
+    std::fs::write(&not_runnable, "").expect("write");
+    std::fs::set_permissions(&not_runnable, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+    let other_dir = format!("{}:/bin", bin.join("missing").display());
+    for path in [None, Some("/bin".to_string()), Some(format!("{}:/bin", bin.display())), Some(other_dir)] {
+        let e = MuxEnv { path: path.clone(), ..in_app(env(false, false)) };
+        for choice in [Auto, HerdrApp] {
+            fake::install(|_| Ok(String::new()));
+            let got = detect_mux(choice, &e, std::path::Path::new("/w/orbit")).expect("detects");
+            assert_eq!(
+                got,
+                Backend::Hc(hc::Hc { place: hc::Place::Outside, path: path.clone() }),
+                "{choice:?} {path:?}"
+            );
+        }
+    }
 }
 
 #[test]

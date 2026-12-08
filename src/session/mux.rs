@@ -150,6 +150,18 @@ fn require(program: &'static str, version_flag: &str, cwd: &std::path::Path) -> 
     })
 }
 
+/// Whether `PATH` holds an executable `program`. A terminal of the app on a
+/// remote machine has the app's socket but not its CLI, which stays on the
+/// machine the app runs on.
+fn on_path(program: &str, path: Option<&str>) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    path.is_some_and(|path| {
+        std::env::split_paths(path).any(|dir| {
+            std::fs::metadata(dir.join(program)).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+    })
+}
+
 #[derive(Clone, Debug, Default)]
 pub(super) struct MuxEnv {
     pub(super) herdr_env: Option<String>,
@@ -186,7 +198,8 @@ pub(super) fn detect_mux(
     let inside_app = env.hc_socket.as_deref().is_some_and(|s| !s.is_empty());
     if choice == Multiplexer::HerdrApp || (choice == Multiplexer::Auto && !inside_herdr && inside_app) {
         require("hc", "--version", repo_root)?;
-        let place = if inside_app { hc::Place::App } else { hc::Place::Outside };
+        let place =
+            if inside_app && on_path("herdr-app", env.path.as_deref()) { hc::Place::App } else { hc::Place::Outside };
         return Ok(Backend::Hc(hc::Hc { place, path: env.path.clone() }));
     }
     if choice == Multiplexer::Herdr || (choice == Multiplexer::Auto && inside_herdr) {
