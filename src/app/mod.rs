@@ -24,6 +24,7 @@ use merge::{Armed, handed_off_merged, merged, removed_after_merge};
 use message::{message_key, sent};
 use mouse::{HitMap, HitTarget, on_mouse};
 use msg::{Cmd, Msg, ReadJob, SESSIONS_EVERY};
+use new_issue::{NewIssueDialog, new_issue_dialog_key};
 use open::{copied, opened, page_url};
 use remove::{archives_pruned, cleaned, removed, restored};
 use sessions::{attached, resumed, started, stopped};
@@ -45,6 +46,7 @@ pub mod merge;
 pub mod message;
 pub mod mouse;
 pub mod msg;
+pub mod new_issue;
 pub mod open;
 pub mod rebase;
 pub mod remove;
@@ -62,6 +64,8 @@ pub enum Focus {
     List,
     Filter,
     Dialog(Box<StartDialog>),
+    /// The "Describe the issue" dialog, from `n` on the Issues tab.
+    NewIssue(Box<NewIssueDialog>),
     /// The start dialog for every marked issue.
     Batch(Box<BatchStart>),
     Settings(Box<SettingsMenu>),
@@ -244,6 +248,7 @@ pub fn update(state: &mut State, msg: Msg) -> Vec<Cmd> {
             match &state.focus {
                 Focus::Dialog(_) => dialog_key(state, &ev),
                 Focus::Batch(_) => batch_key(state, &ev),
+                Focus::NewIssue(_) => new_issue_dialog_key(state, &ev),
                 Focus::Filter => filter_key(state, &ev),
                 Focus::Message { .. } => message_key(state, &ev),
                 Focus::Settings(_) => settings_key(state, &ev),

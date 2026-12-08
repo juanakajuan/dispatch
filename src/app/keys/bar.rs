@@ -53,6 +53,7 @@ pub fn footer_hints(state: &State) -> Vec<Hint> {
             let start = if enter_adds_a_line { Key::Ctrl('s') } else { enter };
             vec![hint(start, "start"), hint(tab, "go to next field"), hint(esc, "cancel")]
         }
+        Focus::NewIssue(_) => vec![hint(Key::Ctrl('s'), "create"), hint(esc, "cancel")],
         Focus::Batch(_) => {
             vec![hint(enter, "start"), hint(Key::Char(' '), "change mode"), hint(esc, "cancel")]
         }
@@ -94,6 +95,7 @@ fn holds(state: &State, when: When) -> bool {
     let session = current.map(|s| s.state);
     match when {
         When::Always => true,
+        When::OnIssuesTab => state.tab == Tab::Issues,
         When::CanStart => can_start(state),
         When::GoesToSession => s_goes_to_session(state),
         When::Markable => markable(state),

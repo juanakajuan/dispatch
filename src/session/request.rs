@@ -98,6 +98,22 @@ pub(super) fn prompt_for(issue: &Issue) -> String {
     )
 }
 
+/// The prompt for a session that files a new issue from the user's own
+/// words. The agent creates the issue with `gh`; dispatch never does.
+pub fn prompt_for_new_issue(description: &str) -> String {
+    format!(
+        "Create a new GitHub issue in this repo from the description below. It is the user's own words and may be dictated, so expect rough wording.\n\n\
+1. Read the repo as needed to understand it: the code, the README, and AGENTS.md or CLAUDE.md if they exist.\n\
+2. Search the existing issues for a duplicate with `gh issue list --search \"<keywords>\" --state all`. If one already covers it, stop and report its URL. Do not create another.\n\
+3. Write a clear title and a body that states the problem or idea, what the user wants, and any open questions.\n\
+4. Run `gh label list` and pick the existing labels that fit. Do not invent labels.\n\
+5. Create the issue with `gh issue create --title ... --body ... --label ...`.\n\
+6. Report the new issue's URL.\n\n\
+Do not change any code, commit, or open a PR.\n\n\
+The description:\n\n\"\"\"\n{description}\n\"\"\""
+    )
+}
+
 /// The prompt for a session on an open PR. The branch name stays out of it,
 /// because a fork's author chose that name; the worktree is already on it.
 pub fn prompt_for_pr(pr: &PullRequest) -> String {

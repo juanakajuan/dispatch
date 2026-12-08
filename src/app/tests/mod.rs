@@ -43,6 +43,7 @@ mod list;
 mod menus;
 mod merge;
 mod message;
+mod new_issue;
 mod open;
 mod pr_session;
 mod races;

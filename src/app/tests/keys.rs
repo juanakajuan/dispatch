@@ -74,6 +74,7 @@ fn every_key_bar_entry_carries_the_first_key_of_its_binding() {
         [
             ("?", Key::Char('?')),
             ("s", Key::Char('s')),
+            ("n", Key::Char('n')),
             ("space", Key::Char(' ')),
             ("m", Key::Char('m')),
             ("o", Key::Char('o')),
@@ -133,6 +134,7 @@ fn pairs<const N: usize>(want: [(&str, &'static str); N]) -> Vec<(String, &'stat
 #[test]
 fn empty_tabs_show_only_keys_and_quit() {
     let only_global = pairs([("?", "show keys"), ("q", "quit")]);
+    let with_new_issue = pairs([("?", "show keys"), ("n", "describe an issue"), ("q", "quit")]);
 
     let (mut state, _) = app();
     press(&mut state, key('3'));
@@ -142,7 +144,7 @@ fn empty_tabs_show_only_keys_and_quit() {
 
     let (mut state, _) = app();
     state.issues.items.clear();
-    assert_eq!(bar_pairs(&state), only_global, "empty issues tab");
+    assert_eq!(bar_pairs(&state), with_new_issue, "empty issues tab");
 
     let (mut state, _) = app();
     press(&mut state, key('2'));
@@ -151,7 +153,7 @@ fn empty_tabs_show_only_keys_and_quit() {
 
     let (mut state, _) = app();
     state.filter_mut().set("zzz-no-match");
-    assert_eq!(bar_pairs(&state), only_global, "filtered empty issues tab");
+    assert_eq!(bar_pairs(&state), with_new_issue, "filtered empty issues tab");
 
     press(&mut state, key('2'));
     state.filter_mut().set("zzz-no-match");

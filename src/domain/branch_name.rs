@@ -1,4 +1,4 @@
-use super::{IssueNumber, PrNumber};
+use super::{DraftNumber, IssueNumber, PrNumber};
 
 /// A branch name that passes the subset of `git check-ref-format --branch`
 /// rules that matter here: non-empty, no whitespace or control character, no
@@ -48,6 +48,12 @@ impl BranchName {
     /// on the head of a PR from a fork.
     pub fn fork_pr(pr: PrNumber) -> BranchName {
         BranchName(format!("fork/pr-{}", pr.0))
+    }
+
+    /// `dispatch/new-issue-<n>`, valid by construction. The branch of a
+    /// session that files a new issue.
+    pub fn new_issue(draft: DraftNumber) -> BranchName {
+        BranchName(format!("dispatch/new-issue-{}", draft.0))
     }
 
     pub fn as_str(&self) -> &str {

@@ -35,6 +35,7 @@ mod links;
 mod markdown;
 mod menus;
 mod needs_you;
+mod new_issue;
 mod screen;
 mod scroll;
 mod scrollbar;
