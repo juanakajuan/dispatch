@@ -2,7 +2,7 @@
 # Drive the dispatch TUI in an isolated tmux server, for verification.
 #
 #   verify.sh build                      cargo build, print the binary path
-#   verify.sh up [--repo OWNER/NAME] [--size COLSxROWS] [--allow-merge] [--over-ssh]
+#   verify.sh up [--repo OWNER/NAME] [--size COLSxROWS] [--allow-merge] [--over-ssh] [--remote-herdr-app]
 #                                        start a run, print RUN=<dir>
 #   verify.sh doctor RUN                 read-only health check of a run
 #   verify.sh keys RUN KEY...            tmux send-keys (Enter, Escape, C-s, Tab, BTab, j, ...)
@@ -44,7 +44,7 @@ load() {
 KEEP_ENV=(HOME USER LOGNAME LANG LC_ALL TERM COLORTERM TMPDIR XDG_RUNTIME_DIR SSH_AUTH_SOCK GH_TOKEN GITHUB_TOKEN PATH)
 clean_env() { local v a=(); for v in "${KEEP_ENV[@]}"; do [[ -n ${!v+x} ]] && a+=("$v=${!v}"); done; env -i "${a[@]}" "$@"; }
 # What the drive pane may hold: KEEP_ENV, what `up` sets, and what tmux adds to each pane.
-PANE_ENV_RE="^(${KEEP_ENV[*]}|GH_BROWSER|BROWSER|XDG_CONFIG_HOME|CLAUDE_CONFIG_DIR|TMUX_TMPDIR|TMUX|TMUX_PANE|TERM_PROGRAM|TERM_PROGRAM_VERSION|PWD|SHLVL|SHELL|_|SSH_CONNECTION)="
+PANE_ENV_RE="^(${KEEP_ENV[*]}|GH_BROWSER|BROWSER|XDG_CONFIG_HOME|CLAUDE_CONFIG_DIR|TMUX_TMPDIR|TMUX|TMUX_PANE|TERM_PROGRAM|TERM_PROGRAM_VERSION|PWD|SHLVL|SHELL|_|SSH_CONNECTION|HC_TERMINAL_SOCKET)="
 PANE_ENV_RE="${PANE_ENV_RE// /|}"
 
 # Always the run's own server. -S beats $TMUX, so the user's server is never hit.
@@ -58,13 +58,14 @@ cmd_build() {
 }
 
 cmd_up() {
-  local repo="" size="160x45" allow_merge=0 over_ssh=0
+  local repo="" size="160x45" allow_merge=0 over_ssh=0 remote_herdr_app=0
   while (($#)); do
     case "$1" in
       --repo) repo="$2"; shift 2 ;;
       --size) size="$2"; shift 2 ;;
       --allow-merge) allow_merge=1; shift ;;
       --over-ssh) over_ssh=1; shift ;;
+      --remote-herdr-app) remote_herdr_app=1; shift ;;
       *) die "unknown up option $1" ;;
     esac
   done
@@ -119,6 +120,20 @@ EOF
 # Verification scaffolding from verify.sh up. Logs the URL, opens nothing.
 printf '%s %s\n' "\$(date -Is)" "\$*" >>"$RUN/evidence/browser.log"
 EOF
+
+  # ps stand-in for --remote-herdr-app: the real table, plus the sshd and
+  # `herdr-core connect` that a herdr app on another machine leaves.
+  if ((remote_herdr_app)); then
+    local real_ps; real_ps="$(command -v ps)"
+    cat >"$RUN/bin/ps" <<EOF
+#!/usr/bin/env bash
+# Verification scaffolding from verify.sh up --remote-herdr-app.
+"$real_ps" "\$@" || exit
+[[ "\$*" == "-A -ww -o pid=,ppid=,args=" ]] || exit 0
+printf '%s\n' '999998     1 sshd-session: me@notty' '999999 999998 /usr/local/bin/herdr-core connect'
+EOF
+    chmod +x "$RUN/bin/ps"
+  fi
 
   # Claude stand-in: logs argv, runs dispatch's real --settings hooks, echoes input.
   cat >"$RUN/bin/fake-claude" <<EOF
@@ -198,10 +213,12 @@ BIN_SRC=$bin_src
 BUILT_REV=$(git -C "$ROOT" rev-parse HEAD)$(git -C "$ROOT" diff --quiet HEAD -- src Cargo.toml Cargo.lock || echo -dirty)
 ALLOW_MERGE=$allow_merge
 OVER_SSH=$over_ssh
+REMOTE_HERDR_APP=$remote_herdr_app
 EOF
 
   local cols="${size%x*}" rows="${size#*x}"
   local ssh_env=(); ((over_ssh)) && ssh_env=(SSH_CONNECTION="10.0.0.2 50000 10.0.0.1 22")
+  ((remote_herdr_app)) && ssh_env+=(HC_TERMINAL_SOCKET="$RUN/hc.sock")
   # SHELL=/bin/sh: tmux runs the pane command with $SHELL -c, and sh execs it,
   # so the pane process is dispatch. The login shell may be fish, which does not.
   clean_env "${ssh_env[@]}" SHELL=/bin/sh \
@@ -279,7 +296,9 @@ cmd_doctor() {
   check "drive pane's environment is readable" '[[ -n $penv ]]'
   check "drive pane has the gh guard first on PATH" 'grep -q "^PATH=$RUN/bin:" <<<"$penv"'
   check "drive pane has TMUX on this run's socket" 'grep -q "^TMUX=$SOCK," <<<"$penv"'
-  check "drive pane has no herdr, herdr app, or unwanted SSH variables" '[[ -n $penv ]] && ! grep -E "^(HERDR_|HC_|SSH_TTY=$( ((OVER_SSH)) || echo "|SSH_CONNECTION=" ))" -q <<<"$penv"'
+  # --remote-herdr-app sets the one HC_ variable that turns on the herdr check of `o`, at a socket that does not exist.
+  local own_hc="#none"; [[ ${REMOTE_HERDR_APP:-0} == 1 ]] && own_hc="HC_TERMINAL_SOCKET=$RUN/hc.sock"
+  check "drive pane has no herdr, herdr app, or unwanted SSH variables" '[[ -n $penv ]] && ! grep -vxF "$own_hc" <<<"$penv" | grep -E "^(HERDR_|HC_|SSH_TTY=$( ((OVER_SSH)) || echo "|SSH_CONNECTION=" ))" -q'
   check "drive pane holds only allowlisted variables (KEEP_ENV in verify.sh)" '[[ -n $penv ]] && ! grep -Evq "$PANE_ENV_RE" <<<"$penv"'
   check "binary matches $BIN_SRC (no rebuild since up)" 'cmp -s "$BIN" "$BIN_SRC"'
   check "binary is not older than src/ (built at $BUILT_REV)" '[[ -z $(find "$ROOT/src" "$ROOT/Cargo.toml" -newer "$BIN_SRC" -print -quit) ]]'
@@ -289,7 +308,7 @@ cmd_doctor() {
   check "gh in the clone resolves to $REPO (not a fork's parent)" '[[ $(cd "$CLONE" && gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null) == "$REPO" ]]'
   check "last GitHub fetch did not fail" '! screen_text 2>/dev/null | grep -q "refresh failed"'
   check "header shows a fetch age (tabs 1 and 2 only)" 'screen_text 2>/dev/null | sed -n 1,8p | grep -Eq " · updated [0-9]+[smh]? ago"'
-  echo "repo=$REPO built=$BUILT_REV allow_merge=$ALLOW_MERGE over_ssh=$OVER_SSH"
+  echo "repo=$REPO built=$BUILT_REV allow_merge=$ALLOW_MERGE over_ssh=$OVER_SSH remote_herdr_app=${REMOTE_HERDR_APP:-0}"
   echo "--- tab row, repo and freshness, footer"
   screen_text 2>/dev/null | sed -n '2p;5p;$p' || true
   ((ok))
@@ -339,6 +358,7 @@ cmd_down() {
 cmd_restart() {
   load "$1"
   local ssh_env=(); [[ ${OVER_SSH:-0} == 1 ]] && ssh_env=(SSH_CONNECTION="10.0.0.2 50000 10.0.0.1 22")
+  [[ ${REMOTE_HERDR_APP:-0} == 1 ]] && ssh_env+=(HC_TERMINAL_SOCKET="$RUN/hc.sock")
   local server_env; mapfile -t server_env < <(t show-environment -g | grep -v '^-')
   # shellcheck disable=SC2016 # $TMUX and $TMUX_PANE expand in the new pane, where tmux set them.
   t respawn-pane -k -t "$PANE" bash -c 'exec env -i TMUX="$TMUX" TMUX_PANE="$TMUX_PANE" "$@"' _ \
