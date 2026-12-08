@@ -144,6 +144,8 @@ impl Key {
             Self::Char(' ') => "space".to_string(),
             Self::Char(c) => c.to_string(),
             Self::Ctrl(c) => format!("ctrl+{c}"),
+            // crossterm names Enter `Return` on macOS only: https://github.com/crossterm-rs/crossterm/blob/0.28.1/src/event.rs#L1114
+            Self::Code(KeyCode::Enter) => "enter".to_string(),
             Self::Code(code) => code.to_string().to_lowercase(),
         }
     }
