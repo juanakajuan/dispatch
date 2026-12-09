@@ -119,7 +119,7 @@ impl World {
                 at,
             },
             ReadJob::FetchViewer => Msg::Viewer(Ok("viewer".to_string())),
-            job @ (ReadJob::Open(_) | ReadJob::FetchPageUrl(_) | ReadJob::Diff(_)) => {
+            job @ (ReadJob::Open(_) | ReadJob::FetchPageUrl(_) | ReadJob::FindViewer(_) | ReadJob::Diff(_)) => {
                 panic!("the explorer presses no key that sends {job:?}; model it before adding that key")
             }
         }

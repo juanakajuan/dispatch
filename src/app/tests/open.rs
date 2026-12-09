@@ -1,4 +1,5 @@
 use super::*;
+use crate::viewer::Viewer;
 
 fn opens(cmds: &[Cmd]) -> Vec<GithubRef> {
     cmds.iter()
@@ -96,4 +97,61 @@ fn a_failed_open_shows_the_error_and_a_success_is_quiet() {
     assert!(state.toast.is_none());
     press(&mut state, Msg::Opened { target, result: Err(gh_error("no browser")) });
     assert_eq!(toast(&state), "Opening PR #10 failed: gh failed with code 1: no browser.");
+}
+
+fn o_and_y_hints(state: &State) -> Vec<(String, &'static str)> {
+    key_bar(state).into_iter().filter(|h| h.keys == "o" || h.keys == "y").map(|h| (h.keys, h.desc)).collect()
+}
+
+#[test]
+fn y_copies_the_url_whatever_o_does() {
+    for with in [OpenWith::Browser, OpenWith::Clipboard, OpenWith::Herdr] {
+        let (mut state, _) = app();
+        state.context.open_with = with;
+        press(&mut state, key('j'));
+        let cmds = press(&mut state, key('y'));
+        assert!(
+            matches!(cmds.as_slice(), [Cmd::Job(Job::Read(ReadJob::FetchPageUrl(GithubRef::Issue(IssueNumber(2)))))]),
+            "{with:?}"
+        );
+        assert_eq!(toast(&state), "Copying the issue #2 URL…", "{with:?}");
+    }
+}
+
+#[test]
+fn y_on_an_empty_list_or_a_new_issue_session_sends_nothing() {
+    let (mut state, _) = app();
+    press(&mut state, key('3'));
+    assert!(press(&mut state, key('y')).is_empty());
+    assert_eq!(toast(&state), "Nothing to open.");
+}
+
+#[test]
+fn the_bar_shows_y_beside_an_o_that_opens_and_only_o_when_o_copies() {
+    let (mut state, _) = app();
+    for with in [OpenWith::Browser, OpenWith::Herdr] {
+        state.context.open_with = with;
+        let want = [("o".to_string(), "open on GitHub"), ("y".to_string(), "copy URL")];
+        assert_eq!(o_and_y_hints(&state), want, "{with:?}");
+    }
+    state.context.open_with = OpenWith::Clipboard;
+    assert_eq!(o_and_y_hints(&state), [("o".to_string(), "copy URL")], "over SSH o already copies");
+}
+
+#[test]
+fn o_in_herdr_asks_where_the_app_is_first() {
+    let (mut state, _) = app();
+    state.context.open_with = OpenWith::Herdr;
+    press(&mut state, key('j'));
+    let target = GithubRef::Issue(IssueNumber(2));
+    let cmds = press(&mut state, key('o'));
+    assert!(matches!(cmds.as_slice(), [Cmd::Job(Job::Read(ReadJob::FindViewer(t)))] if *t == target));
+    assert!(state.toast.is_none(), "the answer picks the toast");
+
+    assert_eq!(opens(&press(&mut state, Msg::ViewerFound { target, viewer: Viewer::Local })), [target]);
+    assert_eq!(toast(&state), "Opening issue #2 on GitHub…");
+
+    let cmds = press(&mut state, Msg::ViewerFound { target, viewer: Viewer::RemoteHerdrApp });
+    assert!(matches!(cmds.as_slice(), [Cmd::Job(Job::Read(ReadJob::FetchPageUrl(t)))] if *t == target));
+    assert_eq!(toast(&state), "The herdr app is on another machine, so copying the issue #2 URL…");
 }

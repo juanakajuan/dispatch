@@ -4,7 +4,7 @@
 
 use crate::app::msg::{Job, Msg, Observation, ReadJob, ResumeKind, WriteJob};
 use crate::session::Workspace;
-use crate::{config, github, merge, transcript};
+use crate::{config, github, merge, transcript, viewer};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
@@ -63,6 +63,7 @@ fn read(ws: &Workspace, tx: &Sender<Msg>, transcripts: &Mutex<transcript::Reader
         ReadJob::Open(target) => Msg::Opened { target, result: github::open_in_browser(ws.repo_root(), target) },
         ReadJob::Diff(key) => Msg::Diff { key, result: ws.diff(key) },
         ReadJob::FetchPageUrl(target) => Msg::PageUrl { target, result: github::page_url(ws.repo_root(), target) },
+        ReadJob::FindViewer(target) => Msg::ViewerFound { target, viewer: viewer::find(ws.repo_root()) },
     };
     let _ = tx.send(msg);
 }

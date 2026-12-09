@@ -26,7 +26,7 @@ Each run is a directory `RUN=/tmp/dispatch-verify/<id>` (set `DISPATCH_VERIFY_HO
 | `claude` | `$RUN/bin/fake-claude` | Logs its argv, runs dispatch's real `--settings` hooks (`SessionStart` on a fresh start, `Stop` sets `needs you`), echoes typed lines. Type `exit` to make it exit. `touch $RUN/ask-trust` makes a fresh start ask the trust question first, before any hook; type a line to answer |
 | `gh` | `$RUN/bin/gh` (first on PATH) | Passes `issue list/view`, `pr list/view`, `repo view`, `auth status`, and `api graphql` queries (not mutations) to the real gh. Blocks every other call, `pr merge` too, and logs it |
 | browser | `$RUN/bin/browser` (`GH_BROWSER`, `BROWSER`) | `o` goes through the real `gh … --web`. The URL goes to a log. No browser opens |
-| environment | `up` and `restart` pass only the `KEEP_ENV` allowlist in `verify.sh` (`HOME`, `PATH`, `TERM`, locale, gh tokens, and a few more) | Any other variable can change what dispatch does. `HERDR_*` and `HC_*` make it start sessions outside the sandbox, and `SSH_CONNECTION` makes `o` copy a URL. `--over-ssh` sets a fake `SSH_CONNECTION` to test the copy path |
+| environment | `up` and `restart` pass only the `KEEP_ENV` allowlist in `verify.sh` (`HOME`, `PATH`, `TERM`, locale, gh tokens, and a few more) | Any other variable can change what dispatch does. `HERDR_*` and `HC_*` make it start sessions outside the sandbox, and `SSH_CONNECTION` makes `o` copy a URL. `--over-ssh` sets a fake `SSH_CONNECTION` to test the copy path, and `--remote-herdr-app` sets a fake `HC_TERMINAL_SOCKET` and a `ps` that shows a remote herdr app |
 
 The `bin/` scripts are verification scaffolding. `down` deletes them.
 
@@ -40,7 +40,7 @@ $V up                          # prints RUN=/tmp/dispatch-verify/<id>
 $V up --repo OWNER/NAME        # drive a different GitHub repo (read-only)
 ```
 
-Options: `--size COLSxROWS` (default `160x45`), `--allow-merge` (lets `gh pr merge` through. Use it only on a sandbox repo that you own), `--over-ssh` (dispatch sees an SSH session, so `o` copies the URL).
+Options: `--size COLSxROWS` (default `160x45`), `--allow-merge` (lets `gh pr merge` through. Use it only on a sandbox repo that you own), `--over-ssh` (dispatch sees an SSH session, so `o` copies the URL), `--remote-herdr-app` (dispatch sees a herdr app terminal with a herdr app on another machine connected, so `o` copies the URL; see [Open on GitHub](./features/open-on-github.md)).
 
 `up` copies the binary into the run, clones the repo, starts dispatch in tmux session `drive`, window `dispatch`, and waits up to 30 s for the first fetch. Ready means the header shows `<repo> · updated Ns ago`. If the first fetch fails, `up` saves the screen to `evidence/` and exits non-zero. Run `down` then.
 

@@ -29,6 +29,7 @@ fn key_bar_follows_the_context() {
             "D remove",
             "m merge",
             "o open on GitHub",
+            "y copy URL",
             "q quit"
         ]
     );
@@ -78,6 +79,7 @@ fn every_key_bar_entry_carries_the_first_key_of_its_binding() {
             ("space", Key::Char(' ')),
             ("m", Key::Char('m')),
             ("o", Key::Char('o')),
+            ("y", Key::Char('y')),
             ("q", Key::Char('q'))
         ]
         .map(|(keys, key)| (keys.to_string(), key))

@@ -106,7 +106,8 @@ A burst of events makes one load, at most one each 5 seconds.
 | `c` | Remove all clean merged sessions. Press `c` twice to confirm. See [Remove a session's worktree](#remove-a-sessions-worktree) |
 | `u` | Restore the selected archived session. Filter with `state:archived` to list them. See [Restore an archived session](#restore-an-archived-session) |
 | `m` | Merge the selected PR, or the PR of the selected issue or session. Press `m` twice to confirm. A draft is marked ready first. A merge closes the session on the PR's branch. See [Merge](#merge) |
-| `o` | Open the selected issue or PR on GitHub. On the Sessions tab, open the session's issue |
+| `o` | Open the selected issue or PR on GitHub. On the Sessions tab, open the session's issue. Where the screen is on another machine, `o` copies the URL instead, because a browser would open on the machine that runs dispatch: over SSH, and in a herdr app terminal while a herdr app on another machine is connected to this machine's core |
+| `y` | Copy the URL of the selected issue or PR to the clipboard of the terminal you look at, on any connection |
 | `r` | Fetch the issues and pull requests now |
 | `/` | Filter the tab. Enter keeps it, Esc clears it. Up and Down put your saved filters in the prompt. See [Filter](#filter) |
 | `S` | Change the sort order of the tab. See [Order](#order) |
