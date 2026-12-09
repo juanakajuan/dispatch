@@ -48,7 +48,9 @@ pub struct Pane {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
+    /// In a terminal of the app, with its `herdr-app` CLI on `PATH`.
     App,
+    /// Elsewhere, or in a terminal of an app that runs on another machine.
     Outside,
 }
 
