@@ -1,6 +1,7 @@
-use super::dialog::{Focus, draw_buttons, field_label, styled_input};
+use super::dialog::{Focus, draw_buttons, field_label};
 use super::palette;
 use super::text::span;
+use super::wrapped::draw_wrapped_input;
 use crate::app::mouse::HitMap;
 use crate::app::new_issue::NewIssueDialog;
 use ratatui::Frame;
@@ -43,7 +44,7 @@ pub(super) fn draw_new_issue(frame: &mut Frame, screen: Rect, d: &NewIssueDialog
     .areas(inner);
     frame.render_widget(Paragraph::new(field_label("What should the issue say?", Focus::On)), label);
     let indented = Rect { x: text.x.saturating_add(2), width: text.width.saturating_sub(2), ..text };
-    frame.render_widget(&styled_input(&d.text, Focus::On), indented);
+    draw_wrapped_input(frame, indented, &d.text);
     if let Some(e) = &d.error {
         frame.render_widget(Paragraph::new(span(format!("  {e}"), palette::ERROR)), error);
     }
