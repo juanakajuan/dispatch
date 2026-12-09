@@ -290,3 +290,11 @@ fn key_bar_never_emits_duplicate_keys_or_descriptions() {
     state.prs.items[0].state = PrState::Merged;
     assert_unique("sessions merged", &state);
 }
+
+#[test]
+fn keys_that_crossterm_names_per_platform_have_one_label_everywhere() {
+    let label = |code| Key::Code(code).label();
+    assert_eq!(label(KeyCode::Enter), "enter");
+    assert_eq!(label(KeyCode::Backspace), "backspace");
+    assert_eq!(label(KeyCode::Delete), "del");
+}
