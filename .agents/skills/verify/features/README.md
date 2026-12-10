@@ -4,7 +4,7 @@ This directory is the maintained source for verifying what a dispatch user sees 
 
 ## Baseline preconditions
 
-- Build and launch with `V=.claude/skills/verify/scripts/verify.sh; $V build; $V up`. Keep the printed `RUN=` path.
+- Build and launch with `V=.agents/skills/verify/scripts/verify.sh; $V build; $V up`. Keep the printed `RUN=` path.
 - `$V doctor "$RUN"` shows no `FAIL`.
 - The data is live GitHub data of the run's repo. It changes while you work: issues close, PRs merge. Pick targets from the screen at run time, never from numbers in this map.
 - The journeys need at least one open issue, and the merge journey needs an open PR. If the default repo has none, `down` and `up --repo OWNER/NAME` with a repo that has them. Report which repo you used.

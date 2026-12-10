@@ -21,7 +21,7 @@ repo() { # repo DIR FILE: a clone whose HEAD adds FILE on top of origin/main
 # expect NAME WANT_EXIT DIR COMMAND [STDOUT_REGEX]
 expect() {
   local out code=0
-  out="$(jq -n --arg c "$4" --arg d "$3" '{tool_input: {command: $c}, cwd: $d}' | "$HOOK" 2>/dev/null)" || code=$?
+  out="$("$HOOK" "$3" "$4" 2>/dev/null)" || code=$?
   if [[ $code == "$2" ]] && { [[ -z ${5:-} ]] || grep -Eq "$5" <<<"$out"; }; then
     echo "ok    $1"
   else
@@ -44,7 +44,7 @@ expect "a chained gh pr create is seen"      2 "$ui" 'git push && gh pr create -
 expect "a PR touching only ui tests passes"  0 "$uitest" 'gh pr create --title t --body x'
 expect "a PR outside ui and app passes"      0 "$core" 'gh pr create --title t --body x'
 expect "gh pr view is not gated"             0 "$ui" 'gh pr view 12'
-expect "an issue with no image gets a reminder" 0 "$ui" 'gh issue create --title t --body x' 'additionalContext'
+expect "an issue with no image gets a reminder" 0 "$ui" 'gh issue create --title t --body x' '^Reminder:'
 expect "an issue with an image is quiet"     0 "$ui" 'gh issue create --title t --body "![a](u)"' '^$'
 
 exit "$fail"

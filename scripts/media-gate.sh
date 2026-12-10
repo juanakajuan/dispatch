@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Claude Code PreToolUse hook (Bash): a PR that changes what a user sees must
-# carry an image. The messages below give the whole rule.
+# Check a shell command before it creates a PR or issue: a PR that changes what
+# a user sees must carry an image.
+#
+#   media-gate.sh CWD COMMAND
 #
 # - `gh pr create` whose diff against origin/main touches src/ui/ or src/app/
-#   (not their tests/) is blocked when the body has no Markdown image.
-# - `gh issue create` with no image gets a reminder, not a block: a script
-#   cannot tell whether a bug is visible.
-# - A body line `No images: <reason>` lets a PR through.
-#
-# Input is the hook JSON on stdin. Exit 2 blocks the call and shows stderr to Claude.
+#   (not their tests/) prints the reason to stderr and exits 2 when the body
+#   has no Markdown image.
+# - `gh issue create` with no image prints a reminder to stdout and exits 0:
+#   a script cannot tell whether a bug is visible.
+# - A body line `No images: <reason>` lets a PR or issue through silently.
 set -euo pipefail
 
-input="$(cat)"
-cmd="$(jq -r '.tool_input.command // ""' <<<"$input")"
-cwd="$(jq -r '.cwd // "."' <<<"$input")"
+cwd="${1:-.}"
+cmd="${2:-}"
 
 kind=""
 if grep -Eq '(^|[^[:alnum:]_-])gh[[:space:]]+pr[[:space:]]+create([[:space:]]|$)' <<<"$cmd"; then kind=pr
@@ -35,11 +35,10 @@ opted_out() { grep -Eiq 'no images:[[:space:]]*[^[:space:]]' <<<"$body"; }
 has_image && exit 0
 opted_out && exit 0
 
-how='Show one state with a PNG and a flow (press a key, then see the result) with a GIF. GitHub cannot play an mp4 that gh uploads. Do not make up a screen: use the shots of a verify.sh run. Make images with .claude/skills/verify/scripts/media.sh (`png` or `gif` on the .ansi shots), run `media.sh publish <kind>-<n> FILE...`, and paste the lines it prints into the body.'
+how='Show one state with a PNG and a flow (press a key, then see the result) with a GIF. GitHub cannot play an mp4 that gh uploads. Do not make up a screen: use the shots of a verify.sh run. Make images with .agents/skills/verify/scripts/media.sh (`png` or `gif` on the .ansi shots), run `media.sh publish <kind>-<n> FILE...`, and paste the lines it prints into the body.'
 
 if [[ $kind == issue ]]; then
-  jq -n --arg c "Reminder: if this issue reports a visible bug, add a screenshot or GIF. Words alone are not sufficient. $how" \
-    '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $c}}'
+  echo "Reminder: if this issue reports a visible bug, add a screenshot or GIF. Words alone are not sufficient. $how"
   exit 0
 fi
 

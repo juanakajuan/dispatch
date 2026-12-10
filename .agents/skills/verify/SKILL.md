@@ -7,10 +7,10 @@ description: Launch and drive the dispatch terminal UI (Rust, ratatui) the way a
 
 dispatch is a TUI for one GitHub repo. It reads issues and PRs with `gh`, and it starts each Claude session in a git worktree and a tmux window. This skill runs it in a disposable sandbox and drives it with `tmux send-keys` and `capture-pane`.
 
-All commands use the helper `.claude/skills/verify/scripts/verify.sh` (below: `V`). Run it from any directory in this checkout. It builds and runs the code of the checkout it lives in.
+All commands use the helper `.agents/skills/verify/scripts/verify.sh` (below: `V`). Run it from any directory in this checkout. It builds and runs the code of the checkout it lives in.
 
 ```sh
-V=.claude/skills/verify/scripts/verify.sh
+V=.agents/skills/verify/scripts/verify.sh
 ```
 
 ## What the sandbox isolates
@@ -102,10 +102,10 @@ $V shot "$RUN" start-dialog    # evidence/NN-start-dialog.txt and .ansi (with co
 $V state "$RUN" after-start    # evidence/NN-after-start.state.txt: git worktree list, dispatch markers, tmux windows
 ```
 
-To put shots in an issue or PR (the hook `.claude/hooks/media-gate.sh` says when), make images from the `.ansi` files and publish them:
+To put shots in an issue or PR (`scripts/media-gate.sh` and `AGENTS.md` say when), make images from the `.ansi` files and publish them:
 
 ```sh
-M=.claude/skills/verify/scripts/media.sh
+M=.agents/skills/verify/scripts/media.sh
 $M png "$RUN"/evidence/03-after.ansi                       # evidence/03-after.png
 $M gif "$RUN"/evidence/flow.gif "$RUN"/evidence/0[1-3]-*.ansi  # one GIF frame per shot, in order
 $M publish pr-117 "$RUN"/evidence/03-after.png "$RUN"/evidence/flow.gif
