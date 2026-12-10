@@ -128,11 +128,11 @@ fn the_keys_overlay_shows_a_scrollbar_only_when_its_keys_do_not_fit() {
 
 #[test]
 fn the_summary_overlay_shows_a_scrollbar_only_when_its_text_does_not_fit() {
-    use crate::transcript::{Summary, SummaryKind};
+    use crate::transcript::{Summary, SummaryKind, Transcript};
     let mut state = full_state();
     let text = (1..=30).map(|n| format!("Line {n}.\n")).collect::<Vec<_>>().join("\n");
     let said = Summary { kind: SummaryKind::Message, text };
-    state.transcripts.insert(issue_key(3), crate::testutil::transcript(Some(said), jiff::Timestamp::UNIX_EPOCH));
+    state.transcripts.insert(issue_key(3), Transcript { said: Some(said), active_at: jiff::Timestamp::UNIX_EPOCH });
     send(&mut state, KeyCode::Char('3'));
     send(&mut state, KeyCode::Char('i'));
     assert_no_scrollbar(&draw_into(&mut state, 80, 70));

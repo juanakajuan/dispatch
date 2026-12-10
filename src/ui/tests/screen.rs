@@ -356,7 +356,7 @@ fn a_session_on_another_branch_says_so_before_its_pr() {
 
 /// A transcript with nothing said that last changed `ago` before now.
 fn active(ago: jiff::SignedDuration) -> crate::transcript::Transcript {
-    crate::testutil::transcript(None, jiff::Timestamp::now() - ago)
+    crate::transcript::Transcript { said: None, active_at: jiff::Timestamp::now() - ago }
 }
 
 #[test]

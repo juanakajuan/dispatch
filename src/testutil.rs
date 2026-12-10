@@ -58,11 +58,3 @@ pub fn issue_key(n: u32) -> SessionKey {
 pub fn pr_key(n: u32) -> SessionKey {
     SessionKey::Pr(PrNumber(n))
 }
-
-/// A transcript that has used no tokens.
-pub fn transcript(
-    said: Option<crate::transcript::Summary>,
-    active_at: jiff::Timestamp,
-) -> crate::transcript::Transcript {
-    crate::transcript::Transcript { said, active_at, usage: crate::transcript::Usage::default(), started_at: None }
-}

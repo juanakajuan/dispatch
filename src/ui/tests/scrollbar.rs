@@ -126,11 +126,11 @@ fn the_keys_overlay_scrolls_by_its_thumb_and_its_track() {
 fn the_summary_and_diff_overlays_scroll_to_the_end_by_their_thumbs() {
     use crate::app::DiffBody;
     use crate::session::Diff;
-    use crate::transcript::{Summary, SummaryKind};
+    use crate::transcript::{Summary, SummaryKind, Transcript};
     let mut summary = full_state();
     let text = (1..=30).map(|n| format!("Line {n}.\n")).collect::<Vec<_>>().join("\n");
     let said = Summary { kind: SummaryKind::Message, text };
-    summary.transcripts.insert(issue_key(3), crate::testutil::transcript(Some(said), jiff::Timestamp::UNIX_EPOCH));
+    summary.transcripts.insert(issue_key(3), Transcript { said: Some(said), active_at: jiff::Timestamp::UNIX_EPOCH });
     send(&mut summary, KeyCode::Char('3'));
     send(&mut summary, KeyCode::Char('i'));
     let mut diff = full_state();

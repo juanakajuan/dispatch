@@ -18,8 +18,7 @@
 //!   "remove_on_merge": false,
 //!   "archive_days": 14,
 //!   "saved_filters": ["assignee:@me", "label:bug"],
-//!   "models": {"codex": ["gpt-5.5"]},
-//!   "prices": { "claude-opus-5-5": { "input": 5, "output": 25, "cache_read": 0.5, "cache_write": 6.25 } }
+//!   "models": {"codex": ["gpt-5.5"]}
 //! }
 //! ```
 //!
@@ -32,7 +31,6 @@
 mod command;
 pub mod harness;
 mod models;
-pub mod prices;
 pub mod settings;
 
 pub use command::AgentCommand;
@@ -143,9 +141,6 @@ pub struct Config {
     /// The start dialog's models for each harness the file names. Read it
     /// with `Config::models`, which falls back to the built-in list.
     pub models: Models,
-    /// Dollars per million tokens, by model. A session whose models all have
-    /// a price shows its cost. The settings menu does not edit them.
-    pub prices: prices::Prices,
 }
 
 impl Default for Config {
@@ -161,7 +156,6 @@ impl Default for Config {
             archive_days: 14,
             saved_filters: Vec::new(),
             models: Models::new(),
-            prices: prices::Prices::default(),
         }
     }
 }
@@ -198,10 +192,6 @@ pub enum ConfigError {
     },
     /// A `models` list for a harness that can not take one.
     NoModelFlag(Harness),
-    BadPrice {
-        model: String,
-        field: &'static str,
-    },
     Write {
         path: PathBuf,
         source: std::io::Error,
@@ -223,9 +213,6 @@ impl fmt::Display for ConfigError {
             ConfigError::NoModelFlag(harness) => {
                 let h = harness.label();
                 write!(f, "invalid config: models.{h}: {h} takes no --model flag")
-            }
-            ConfigError::BadPrice { model, field } => {
-                write!(f, "invalid config: prices.{model}.{field} must be a dollar amount with at most 6 decimals")
             }
             ConfigError::Write { path, source } => write!(f, "cannot write {}: {source}", path.display()),
             ConfigError::NoConfigDir => f.write_str("cannot save: neither XDG_CONFIG_HOME nor HOME is set"),
@@ -251,7 +238,6 @@ struct ConfigFile {
     archive_days: Option<u32>,
     saved_filters: Option<Vec<String>>,
     models: Option<std::collections::BTreeMap<Harness, Vec<String>>>,
-    prices: Option<std::collections::BTreeMap<String, prices::PriceFile>>,
 }
 
 /// Pure: config text to `Config`. `path` only labels errors.
@@ -295,9 +281,6 @@ pub fn parse(text: &str, path: &Path) -> Result<Config, ConfigError> {
     }
     if let Some(models) = file.models {
         config.models = models::parse(models)?;
-    }
-    if let Some(file) = file.prices {
-        config.prices = prices::parse(file)?;
     }
     Ok(config)
 }
