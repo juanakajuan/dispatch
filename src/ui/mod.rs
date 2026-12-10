@@ -15,7 +15,6 @@ mod palette;
 mod rows;
 mod scrollbar;
 pub(crate) mod text;
-mod usage;
 mod wrapped;
 
 use crate::app::mouse::{HitMap, HitTarget};

@@ -169,11 +169,11 @@ fn fit_spans_cuts_across_spans_with_one_ellipsis() {
 }
 
 fn md_state(title: &str, said: &str) -> State {
-    use crate::transcript::{Summary, SummaryKind};
+    use crate::transcript::{Summary, SummaryKind, Transcript};
     let mut state = full_state();
     state.issues.items[0].title = title.to_string();
     let summary = Summary { kind: SummaryKind::Message, text: said.to_string() };
-    state.transcripts.insert(issue_key(3), crate::testutil::transcript(Some(summary), jiff::Timestamp::UNIX_EPOCH));
+    state.transcripts.insert(issue_key(3), Transcript { said: Some(summary), active_at: jiff::Timestamp::UNIX_EPOCH });
     state
 }
 

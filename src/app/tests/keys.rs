@@ -2,7 +2,7 @@ use super::*;
 use crate::config::Harness;
 use crate::domain::{ForkPush, PrBranch, RepoSlug};
 use crate::session::{Push, Work};
-use crate::transcript::{Summary, SummaryKind};
+use crate::transcript::{Summary, SummaryKind, Transcript};
 
 #[test]
 fn key_bar_follows_the_context() {
@@ -251,7 +251,7 @@ fn i_to_read_summary_hides_for_harnesses_without_transcripts() {
     running.harness = Harness::Codex;
     state.sessions.insert(issue_key(3), running);
     let summary = Summary { kind: SummaryKind::Message, text: "done".to_string() };
-    state.transcripts.insert(issue_key(3), crate::testutil::transcript(Some(summary), jiff::Timestamp::UNIX_EPOCH));
+    state.transcripts.insert(issue_key(3), Transcript { said: Some(summary), active_at: jiff::Timestamp::UNIX_EPOCH });
     assert!(!shows(&state, "i", "read summary"), "Codex does not report what it said");
 }
 
@@ -273,7 +273,7 @@ fn key_bar_never_emits_duplicate_keys_or_descriptions() {
     state.sessions.insert(issue_key(3), session(3, SessionState::Running));
     state.work.insert(issue_key(3), Work { commits: 1, behind: 0, uncommitted: 0, push: Push::NotPushed });
     let summary = Summary { kind: SummaryKind::Message, text: "hi".to_string() };
-    state.transcripts.insert(issue_key(3), crate::testutil::transcript(Some(summary), jiff::Timestamp::UNIX_EPOCH));
+    state.transcripts.insert(issue_key(3), Transcript { said: Some(summary), active_at: jiff::Timestamp::UNIX_EPOCH });
     assert_unique("issues live session", &state);
     state.sessions.insert(issue_key(3), session(3, SessionState::Exited));
     assert_unique("issues exited session", &state);
