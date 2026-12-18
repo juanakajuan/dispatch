@@ -12,7 +12,7 @@ In a herdr app terminal (`HC_TERMINAL_SOCKET` is set), a herdr app on another ma
 
 - `open-issue` opens the selected issue page.
 - `open-pr` opens the selected PR page.
-- `open-session` opens the issue of the selected issue session (`#N`), or the PR of a PR session (`PR #P`).
+- `open-session` opens the issue of the selected issue session (`#N`), or the PR of a PR session (`PR #P`), including archived sessions. On a new-issue session (`Draft N`), `o` and `y` show `A new-issue session has no GitHub page yet.` and call no gh.
 - `open-toast` shows `Opening issue #N on GitHub…` or `Opening PR #P on GitHub…`. A success adds no other toast. A failure shows `Opening issue #N failed: <gh error>.` or `Opening PR #P failed: <gh error>.`.
 - `open-empty` shows `Nothing to open.` and calls no gh when no row is selected, for example when a filter hides every row.
 - `copy-remote-herdr-app` shows no toast at the press. With a herdr app on another machine connected, it shows `The herdr app is on another machine, so copying the issue #N URL…`, then `Copied <url>.`. Without one, it shows `Opening issue #N on GitHub…` and opens the browser.
@@ -22,7 +22,7 @@ In a herdr app terminal (`HC_TERMINAL_SOCKET` is set), a herdr app on another ma
 ## How to get to it (user POV)
 
 - Select a row on any tab and press `o`. While the filter input has focus, `o` is typed into the filter.
-- When a row is selected, the key bar shows `o to open on GitHub · y to copy URL`, or only `o to copy URL` over SSH. Use it to check which path dispatch took at launch. In a herdr app terminal the bar shows `o to open on GitHub`: the check runs at each press. When a list is empty, the key bar hides `o` and `y`.
+- When a row is selected, the key bar shows `o to open on GitHub · y to copy URL`, or only `o to copy URL` over SSH. Use it to check which path dispatch took at launch. In a herdr app terminal the bar shows `o to open on GitHub · y to copy URL`: the check runs at each press. When a list is empty or a new-issue session is selected, the key bar hides `o` and `y`.
 - Press `y` on a selected row to copy its URL.
 
 ## Driving it with verify.sh
